@@ -31,6 +31,9 @@ jobs:
       - name: Install dependencies
         run: npm ci
 
+      - name: Generate Expo TypeScript env
+        run: printf '/// <reference types="expo/types" />\n' > expo-env.d.ts
+
       - name: TypeScript typecheck
         run: npm run typecheck
 
