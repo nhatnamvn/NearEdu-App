@@ -1,0 +1,124 @@
+import { router } from "expo-router";
+import { useCallback, useEffect, useRef, useState } from "react";
+import { BackHandler, Keyboard } from "react-native";
+import { useAuth, useServices } from "@/features/auth/providers/AuthProvider";
+import { requestId } from "@/features/auth/utils/validation";
+import { runOnce } from "@/features/auth/utils/runOnce";
+import { profileError } from "@/features/profile/useCurrentProfile";
+import { useToast } from "@/shared/components";
+import { canReadPhotos, usePhotoPicker } from "@/shared/hooks/usePhotoPicker";
+import { initialDraft, loadSetup, setupInput, validateSetup, type SetupData, type SetupDraft } from "../utils/setup";
+
+export function useTutorSetup() {
+  const api = useServices();
+  const { applyMode, tutorActive } = useAuth();
+  const { showToast } = useToast();
+  const [attempt, retry] = useState(0);
+  const [data, setData] = useState<SetupData>();
+  const [draft, setDraft] = useState<SetupDraft>();
+  const [failure, setFailure] = useState("");
+  const [error, setError] = useState("");
+  const [errors, setErrors] = useState<Partial<ReturnType<typeof validateSetup>>>({});
+  const [saving, setSaving] = useState(false);
+  const [discard, setDiscard] = useState(false);
+  const [activated, setActivated] = useState(false);
+  const picker = usePhotoPicker();
+  const alive = useRef(false);
+  const lock = useRef(false);
+  const request = useRef<string | null>(null);
+  const editing = data ? !!data.tutor?.activatedAt : tutorActive;
+  const dirty = !!data && JSON.stringify(initialDraft(data)) !== JSON.stringify(draft);
+  const busy = saving || picker.busy;
+  useEffect(() => {
+    let live = true;
+    alive.current = true;
+    setFailure("");
+    loadSetup(api, () => live).then(result => {
+      if (!live) return;
+      if (!result.ok) return setFailure(profileError(result.error, "Không tải được hồ sơ giảng dạy. Vui lòng thử lại."));
+      setData(result.data);
+      setDraft(initialDraft(result.data));
+    }).catch(() => { if (live) setFailure("Không tải được hồ sơ giảng dạy. Vui lòng thử lại."); });
+    return () => { live = false; alive.current = false; };
+  }, [api, attempt]);
+
+  useEffect(() => {
+    if (activated && tutorActive) router.replace("/tutor");
+  }, [activated, tutorActive]);
+
+  function change(patch: Partial<SetupDraft>) {
+    request.current = null;
+    setDraft(old => old && { ...old, ...patch });
+    setError("");
+    setErrors(old => ({ ...old, ...Object.fromEntries(Object.keys(patch).map(key => [key, undefined])) }));
+  }
+
+  function leave() {
+    setDiscard(false);
+    if (editing && tutorActive) {
+      if (router.canGoBack()) router.back();
+      else router.replace("/tutor/profile");
+    } else if (!applyMode("learner")) setError("Chưa thể quay về Học viên. Vui lòng thử lại.");
+  }
+
+  function back() {
+    if (busy || lock.current) return;
+    Keyboard.dismiss();
+    if (dirty) setDiscard(true);
+    else leave();
+  }
+  useEffect(() => {
+    const listener = BackHandler.addEventListener("hardwareBackPress", () => { back(); return true; });
+    return () => listener.remove();
+  });
+
+  function submit(reveal: (key: string) => void) {
+    if (!draft || !data || busy) return;
+    Keyboard.dismiss();
+    const issues = validateSetup(draft, data.subjects);
+    setErrors(issues);
+    const first = Object.entries(issues).find(([,value]) => value);
+    if (first) return reveal(first[0]);
+    void runOnce(lock, async () => {
+      setSaving(true);
+      setError("");
+      try {
+        if (draft.photo && !await canReadPhotos([draft.photo])) {
+          setError("Không đọc được ảnh xác minh. Vui lòng chọn lại.");
+          return;
+        }
+        if (!alive.current) return;
+        request.current ??= requestId();
+        const result = await api.profile.saveTutorProfile(setupInput(data, draft, request.current));
+        if (!alive.current) return;
+        if (!result.ok) {
+          const code = result.error.code;
+          const message = code === "REPUTATION_BLOCKED" ? "Uy tín gia sư đang bị hạn chế. Bạn chưa thể bật nhận lớp." :
+            code === "INVALID_STATE" ? "Hồ sơ hoặc yêu cầu xác minh đã thay đổi. Hãy mở lại hồ sơ." :
+            code === "SLOT_CONFLICT" ? "Vui lòng kiểm tra các khung giờ bị trùng." :
+            "Chưa lưu được hồ sơ. Hãy kiểm tra thông tin và thử lại.";
+          setError(profileError(result.error, message));
+          return;
+        }
+        if (!result.data.activatedAt || result.data.userId !== data.account.id) {
+          setError("Không xác nhận được trạng thái kích hoạt. Vui lòng mở lại hồ sơ.");
+          return;
+        }
+        if (editing) {
+          showToast({ type: "success", title: "Đã lưu hồ sơ giảng dạy thành công" });
+          leave();
+        } else if (applyMode("tutor", true)) {
+          setActivated(true);
+          showToast({ type: "success", title: "Đã kích hoạt Chế độ Gia sư",
+            message: draft.photo ? "Thẻ xác minh đang chờ duyệt." : undefined });
+        } else setError("Đã lưu hồ sơ nhưng chưa chuyển được chế độ. Vui lòng thử lại.");
+      } catch {
+        if (alive.current) setError("Không thể hoàn tất việc lưu hồ sơ. Vui lòng thử lại.");
+      } finally { if (alive.current) setSaving(false); }
+    });
+  }
+
+  const reload = useCallback(() => retry(n => n + 1), []);
+  return { data, draft, change, errors, error, failure, editing, busy, dirty, picker, back, submit, reload,
+    leave, discard, cancelDiscard: () => setDiscard(false) };
+}
