@@ -70,6 +70,24 @@ export function createApiServices(rawBaseUrl?: string): Services {
   const challengePhone = new Map<string, { phone: string; purpose: "registration" | "password_reset"; mode: ActiveMode }>();
   let pendingRegSession: { token: string; userId: string } | null = null;
   let lastTutorAvailability = new Map<string, Record<string, { start: string; end: string }[]>>();
+  const extraSubjectNames = new Set<string>();
+
+  function rememberSubjects(names: readonly string[] | undefined) {
+    (names ?? []).forEach((name) => {
+      const clean = name?.trim();
+      if (clean && !DEFAULT_SUBJECTS.some((s) => s.id.toLowerCase() === clean.toLowerCase())) {
+        extraSubjectNames.add(clean);
+      }
+    });
+  }
+
+  function makeOtpWindow() {
+    const now = Date.now();
+    return {
+      expiresAt: new Date(now + 5 * 60 * 1000).toISOString(),
+      resendAt: new Date(now + 60 * 1000).toISOString(),
+    };
+  }
 
   async function fetchMe() {
     return apiFetch<BackendMeDto>(baseUrl, "/auth/me");
@@ -97,6 +115,8 @@ export function createApiServices(rawBaseUrl?: string): Services {
         const res = await apiFetch<{
           access_token: string;
           user: BackendMeDto;
+          otp_channel?: string;
+          message?: string;
           dev_otp_preview?: string;
         }>(baseUrl, "/auth/register", {
           method: "POST",
@@ -110,6 +130,12 @@ export function createApiServices(rawBaseUrl?: string): Services {
           },
         });
         if (!res.ok) return res;
+        if (res.data.otp_channel === "none") {
+          return apiError(
+            "UNKNOWN_ERROR",
+            "Chưa gửi được email OTP. Kiểm tra RESEND_API_KEY trên Render (gói free chỉ gửi tới email đăng ký Resend).",
+          );
+        }
         const challengeId = `reg-${res.data.user.id}-${Date.now()}`;
         challengePhone.set(challengeId, { phone: input.phone.trim(), purpose: "registration", mode: initialMode });
         pendingRegSession = { token: res.data.access_token, userId: String(res.data.user.id) };
@@ -118,7 +144,7 @@ export function createApiServices(rawBaseUrl?: string): Services {
           data: {
             id: challengeId,
             purpose: "registration",
-            expiresAt: new Date(Date.now() + 5 * 60 * 1000).toISOString(),
+            ...makeOtpWindow(),
           },
         };
       },
@@ -157,7 +183,7 @@ export function createApiServices(rawBaseUrl?: string): Services {
         if (!ctx) {
           return apiError("INVALID_STATE", "Không tìm thấy phiên OTP. Vui lòng gửi lại.");
         }
-        const res = await apiFetch(baseUrl, "/auth/send-otp", {
+        const res = await apiFetch<{ otp_channel?: string }>(baseUrl, "/auth/send-otp", {
           method: "POST",
           auth: false,
           body: {
@@ -166,15 +192,21 @@ export function createApiServices(rawBaseUrl?: string): Services {
           },
         });
         if (!res.ok) return res;
+        if (res.data?.otp_channel === "none") {
+          return apiError(
+            "UNKNOWN_ERROR",
+            "Chưa gửi được email OTP. Kiểm tra lại email đăng ký Resend hoặc logs trên Render.",
+          );
+        }
         return {
           ok: true,
-          data: { id: input.challengeId, purpose: ctx.purpose },
+          data: { id: input.challengeId, purpose: ctx.purpose, ...makeOtpWindow() },
         };
       },
 
       async forgotPassword(input) {
         const phone = input.phone.trim();
-        const res = await apiFetch(baseUrl, "/auth/send-otp", {
+        const res = await apiFetch<{ otp_channel?: string }>(baseUrl, "/auth/send-otp", {
           method: "POST",
           auth: false,
           body: { phone, purpose: "reset_password" },
@@ -182,7 +214,7 @@ export function createApiServices(rawBaseUrl?: string): Services {
         if (!res.ok) return res;
         const challengeId = `reset-${Date.now()}`;
         challengePhone.set(challengeId, { phone, purpose: "password_reset", mode: "learner" });
-        return { ok: true, data: { id: challengeId, purpose: "password_reset" } };
+        return { ok: true, data: { id: challengeId, purpose: "password_reset", ...makeOtpWindow() } };
       },
 
       async resetPassword(input) {
@@ -255,6 +287,7 @@ export function createApiServices(rawBaseUrl?: string): Services {
           return res;
         }
         const t = res.data;
+        rememberSubjects(t.subjects);
         lastTutorAvailability.set(String(t.id), t.availability ?? {});
         const { school, major } = splitSchoolMajor(t.school_major);
         const profile: OwnTutorProfile = {
@@ -407,7 +440,12 @@ export function createApiServices(rawBaseUrl?: string): Services {
 
     subject: {
       async listSubjects() {
-        return { ok: true, data: wrapPage(DEFAULT_SUBJECTS) };
+        const extras = [...extraSubjectNames].map((name) => ({
+          id: name,
+          name,
+          category: { id: "other", name: "Khác" },
+        }));
+        return { ok: true, data: wrapPage([...DEFAULT_SUBJECTS, ...extras]) };
       },
     },
 

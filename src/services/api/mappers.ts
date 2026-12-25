@@ -29,6 +29,7 @@ export const DEFAULT_SUBJECTS: readonly Subject[] = [
   { id: "Giải tích 1", name: "Giải tích 1", category: { id: "math", name: "Toán học" } },
   { id: "Giải tích 2", name: "Giải tích 2", category: { id: "math", name: "Toán học" } },
   { id: "Đại số tuyến tính", name: "Đại số tuyến tính", category: { id: "math", name: "Toán học" } },
+  { id: "Toán rời rạc", name: "Toán rời rạc", category: { id: "math", name: "Toán học" } },
   { id: "Xác suất thống kê", name: "Xác suất thống kê", category: { id: "math", name: "Toán học" } },
   { id: "Vật lý đại cương", name: "Vật lý đại cương", category: { id: "physics", name: "Vật lý" } },
   { id: "Lập trình C++", name: "Lập trình C++", category: { id: "it", name: "CNTT" } },
@@ -90,7 +91,7 @@ export function shiftIsoMinutes(iso: string, minutes: number): string {
 
 export function splitSchoolMajor(raw: string): { school: string; major: string } {
   const s = (raw || "").trim();
-  for (const sep of [" - ", " – ", " | ", ", "]) {
+  for (const sep of [" • ", "•", " - ", " – ", " | ", ", "]) {
     if (s.includes(sep)) {
       const [school, major] = s.split(sep, 2);
       return { school: school.trim(), major: major.trim() };
