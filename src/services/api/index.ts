@@ -374,7 +374,8 @@ export function createApiServices(rawBaseUrl?: string): Services {
         if (isTutorSetup(input) && input.photo?.localUri) {
           const form = new FormData();
           appendImageToFormData(form, "file", input.photo.localUri);
-          await apiFetch(baseUrl, "/tutors/me/verification", { method: "POST", formData: form });
+          const up = await apiFetch(baseUrl, "/tutors/me/verification", { method: "POST", formData: form });
+          if (!up.ok) return up;
         }
 
         const t = res.data.tutor;
