@@ -67,8 +67,8 @@ test("F1 TC01–08,15,22 · participants, wrong mode, missing, cancelled and abs
   await fails(x.enter("in"),"INVALID_STATE"); await fails(x.leave("out"),"INVALID_STATE");
 });
 
-test("F2 TC09–14,16–21 · inclusive opening and no automatic closing",async()=>{
-  for(const [start,end] of [["07:50:00","09:20:00"],["08:00:00","09:30:00"],["19:00:00","20:00:00"]]){
+test("F2 TC09–14,16–21 · inclusive opening and 10-minute checkout window",async()=>{
+  for(const [start,end] of [["07:50:00","09:30:00"],["08:00:00","09:40:00"],["19:00:00","20:00:00"]]){
     const x=await setup();
     x.clock("07:49:59");
     await fails(x.enter("early",x.point,{now:at(end),userId:x.t.userId}),"TOO_EARLY");
@@ -80,13 +80,16 @@ test("F2 TC09–14,16–21 · inclusive opening and no automatic closing",async(
     assert.equal(first.record.checkedInAt,x.store.now());
     await fails(x.enter("again"),"INVALID_STATE");
     if(start!=="19:00:00"){
-      x.clock("09:19:59");
+      x.clock("09:29:59");
       await fails(x.leave("earlyOut"),"TOO_EARLY");
+      x.clock(end);
+      assert.equal(nextAction(await x.detail(),"learner"),"checkOut");
+      assert.equal((await ok(x.leave("out"))).record.checkedOutAt,x.store.now());
+      await fails(x.leave("againOut"),"INVALID_STATE");
+    } else {
+      x.clock("09:40:01");
+      await fails(x.leave("lateOut"),"INVALID_STATE");
     }
-    x.clock(end);
-    assert.equal(nextAction(await x.detail(),"learner"),"checkOut");
-    assert.equal((await ok(x.leave("out"))).record.checkedOutAt,x.store.now());
-    await fails(x.leave("againOut"),"INVALID_STATE");
   }
 });
 
@@ -142,7 +145,7 @@ test("F5 TC37–52 · either participant first, schedule, global completion, no 
     await ok(x.enter("in"));
     x.learner();
     assert.equal((await x.schedule("upcoming")).session.attendance.status,"checked_in");
-    x.clock("09:20:00");
+    x.clock("09:30:00");
     (learnerOut?x.learner:x.tutor)();
     const early=await ok(x.leave("out"));
     x.learner();
@@ -152,7 +155,7 @@ test("F5 TC37–52 · either participant first, schedule, global completion, no 
     const current=await x.detail();
     assert.equal(current.state,"in_progress");
     assert.equal(current.attendance.find(a=>a.userId===key()).status,"checked_in");
-    x.clock("09:30:00");
+    x.clock("09:35:00");
     await ok(x.leave("out"));
     x.learner();
     const final=await x.detail();
@@ -240,17 +243,17 @@ test("F10 · learner alone, absence threshold, history counts, tutor unchanged",
   const other=await tutorRecord();
   x.clock("07:50:00");
   await ok(x.enter("in"));
-  x.clock("08:15:00");
+  x.clock("08:09:59");
   assert.equal((await x.detail()).canReportAbsence,false);
-  x.clock("08:15:01");
+  x.clock("08:10:00");
   assert.equal((await x.detail()).canReportAbsence,true);
-  x.clock("09:20:00");
+  x.clock("09:30:00");
   await ok(x.leave("out"));
   const s=await x.detail(),after=await history();
   assert.equal(personalCompletion(s,"learner"),true);
   assert.equal(personalCompletion(s,"tutor"),false);
   assert.equal(s.state,"in_progress");
-  assert.equal(s.reviewEligibility.canReview,false);
+  assert.equal(s.reviewEligibility.canReview,true);
   assert.equal(s.canReportAbsence,false);
   assert.deepEqual(await tutorRecord(),other);
   assert.deepEqual(after.counts,{...before.counts,upcoming:before.counts.upcoming-1,history:before.counts.history+1});

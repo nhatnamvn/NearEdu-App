@@ -1,4 +1,4 @@
-import { useMockServices } from "../config/environment";
+import { getApiBaseUrl, useMockServices } from "../config/environment";
 import type { ActiveMode } from "../shared/navigation/types";
 import type { PublicLocation } from "../types/domain/location";
 import type * as Contracts from "./contracts";
@@ -32,15 +32,19 @@ export interface Services {
 
 // Called once at composition time. No adapter is loaded by importing the public barrel.
 export async function createServices(options: { onMutation?: (operation:string) => void; getActiveMode?: () => ActiveMode } = {}): Promise<Services> {
-  if (process.env.NODE_ENV === "production" || !useMockServices()) {
-    throw new Error("Chưa cấu hình API adapter NearEdu. Không thể khởi tạo dịch vụ thật.");
+  if (useMockServices()) {
+    // Keep the literal require inside the dev branch so Metro can prune the whole graph.
+    // Node's test runner does not define __DEV__.
+    if (typeof __DEV__ === "undefined" || __DEV__) {
+      const mock: typeof import("./mock") = require("./mock");
+      const store = mock.createMockStore({ ...options });
+      return { ...mock.createMockServices(store), developmentAreas: store.developmentAreas, developmentGoogle: store.google.provider };
+    }
   }
-  // Keep the literal require inside the dev branch so Metro can prune the whole graph.
-  // Node's test runner does not define __DEV__.
-  if (typeof __DEV__ === "undefined" || __DEV__) {
-    const mock: typeof import("./mock") = require("./mock");
-    const store = mock.createMockStore({ ...options });
-    return { ...mock.createMockServices(store), developmentAreas: store.developmentAreas, developmentGoogle: store.google.provider };
+  const apiUrl = getApiBaseUrl();
+  if (!apiUrl) {
+    throw new Error("Chưa cấu hình EXPO_PUBLIC_API_URL cho NearEdu. Không thể khởi tạo dịch vụ thật.");
   }
-  throw new Error("Chưa cấu hình API adapter NearEdu.");
+  const api: typeof import("./api") = require("./api");
+  return api.createApiServices(apiUrl);
 }

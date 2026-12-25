@@ -1,6 +1,6 @@
 import { makeStyles, useColors } from "@/shared/theme/ThemeProvider";
 import { messageTutor } from "@/features/chat/navigation";
-import { useCallback, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { BackHandler, StyleSheet, Text, View } from "react-native";
 import { useFocusEffect, useIsFocused, useRouter } from "expo-router";
 import { Button, Loading, ScreenContainer } from "@/shared/components";
@@ -19,9 +19,12 @@ export default function DiscoveryScreen() {
   const colors = useColors();
   const m = useDiscovery();
   const router = useRouter();
-  const { setRequest } = useRecommendationRequest();
+  const { setRequest, setLastCenter } = useRecommendationRequest();
   const focused = useIsFocused();
   const { location: loc } = m;
+  useEffect(() => {
+    if (loc.center?.point) setLastCenter(loc.center.point);
+  }, [loc.center?.point, setLastCenter]);
   const [menu, setMenu] = useState<Menu>();
   const close = () => setMenu(undefined);
   const open = (sheet: "filter" | "need") => m.filter ? setMenu(sheet) : loc.show(true);

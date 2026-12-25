@@ -109,8 +109,8 @@ test("E3 both actors, either decision, one event and isolated score", async()=>{
 test("E4 no-show boundary and both orders of a competing arrival",async()=>{
   for(const race of [true,false]){
     const x=setup(); x.clock(60); await ok(x.enter());
-    for(const t of [959,960]){ x.clock(t); await fail(x.report(),"TOO_EARLY"); }
-    x.clock(961); assert((await x.view()).canReportAbsence);
+    for(const t of [658,659]){ x.clock(t); await fail(x.report(),"TOO_EARLY"); }
+    x.clock(660); assert((await x.view()).canReportAbsence);
     await fail(x.report(undefined,{images:[]}),"VALIDATION_ERROR");
     if(race){
       x.learner(); await ok(x.enter()); x.tutor();

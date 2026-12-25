@@ -19,7 +19,10 @@ function attend(c: Context, input: CheckInInput, entering: boolean) {
   const version = revision(input,self);
   ensure(s.state === "confirmed" || s.state === "in_progress","INVALID_STATE");
   ensure(entering ? self.status === "not_checked_in" : self.status === "checked_in","INVALID_STATE");
-  ensure(c.now >= shift(entering ? b.startAt : b.endAt,-policy.checkWindowMinutes),"TOO_EARLY");
+  ensure(entering ? c.now >= shift(b.startAt,-policy.checkWindowMinutes) : c.now >= b.endAt,"TOO_EARLY");
+  if (!entering && c.now > shift(b.endAt,policy.checkOutWindowMinutes)) {
+    throw new MockError("INVALID_STATE","Đã quá hạn check-out (chỉ mở 10 phút sau khi kết thúc buổi học). Vui lòng gửi kháng cáo nếu cần.");
+  }
   ensure(validPoint(input.position) && validPoint(b.meetingPlace?.point));
   ensure(input.accuracyM === undefined || (Number.isFinite(input.accuracyM) && input.accuracyM >= 0));
   const distance = distanceMeters(input.position,b.meetingPlace.point);
@@ -28,7 +31,9 @@ function attend(c: Context, input: CheckInInput, entering: boolean) {
     { ...self, version, status: "checked_in", checkedInAt: c.now } :
     { ...self, version, status: "checked_out", checkedOutAt: c.now };
   c.db.attendance[c.db.attendance.indexOf(self)] = record;
-  const completed = !entering && other.status === "checked_out" && policy.completeWhenBothCheckedOut;
+  // Session state becomes "completed" only when both checked out so the other participant can still attend independently.
+  // Review eligibility & completion screen unlock immediately per viewer when policy.completeWhenBothCheckedOut is false.
+  const completed = !entering && other.status === "checked_out";
   c.db.sessions[c.db.sessions.indexOf(s)] = {
     ...s, version: String(Number(s.version)+1), state: completed ? "completed" : "in_progress",
     closedAt: completed ? c.now : undefined,

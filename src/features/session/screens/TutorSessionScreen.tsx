@@ -74,10 +74,9 @@ function Detail({ data, refresh, complete, disabled }: {
       device={model.location && "point" in model.location ? model.location.point : undefined} />
     <AttendancePanel data={data} model={model} teaching disabled={disabled} />
     {data.reportAfter && !data.canReportAbsence && <Text style={s.reason}>
-      Nếu học viên chưa check-in, bạn có thể báo vắng sau {stamp(data.reportAfter, data.booking.startAt)}.
+      Nếu học viên chưa check-in, bạn có thể gửi kháng cáo sau {stamp(data.reportAfter, data.booking.startAt)}.
     </Text>}
-    {data.canReportAbsence && <Button disabled={disabled} variant="outline" title="Báo học viên vắng mặt" onPress={() => appeal(true)} />}
-    {data.canAppeal && <Button disabled={disabled} variant="ghost" title="Gửi kháng cáo (24h)" onPress={() => appeal()} />}
+    {(data.canReportAbsence || data.canAppeal) && <Button disabled={disabled} variant="outline" title="Gửi kháng cáo" onPress={() => appeal()} />}
     {data.submitDeadlineAt && data.serverNow && data.submitDeadlineAt <= data.serverNow &&
       <Text style={s.reason}>Đã hết hạn kháng cáo điểm danh.</Text>}
     {!data.cancellation && cancellation}

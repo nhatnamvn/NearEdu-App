@@ -16,7 +16,7 @@ import { SessionCalendar } from "../components/SessionCalendar";
 import { useAttendance } from "../hooks/useAttendance";
 import { useSessionDetail } from "../hooks/useSessionDetail";
 import { personalCompletion } from "../utils/attendance";
-import { sessionBadge } from "../utils/display";
+import { sessionBadge, stamp } from "../utils/display";
 
 type DetailNavigation = { history: () => void; appeal: (absent: boolean) => void; profile: (id: string) => void; complete: () => void };
 type Navigation = DetailNavigation | { rebook: (tutorId: string, subjectId: string) => void };
@@ -66,8 +66,11 @@ function Detail({ data, navigation, refresh, disabled }: {
     <AttendancePanel model={model} data={data} disabled={disabled} />
     {personalCompletion(data, "learner") && <Button title="Xem kết quả buổi học" onPress={navigation.complete} />}
     <ReviewAction data={data} refresh={refresh} />
-    {data.canReportAbsence && <Button variant="outline" disabled={disabled} title="Báo gia sư vắng mặt" onPress={() => navigation.appeal(true)} />}
-    {data.canAppeal && <Button variant="ghost" disabled={disabled} labelStyle={s.link} title="Gửi kháng cáo (24h)" onPress={() => navigation.appeal(false)} />}
+    {data.reportAfter && !data.canReportAbsence && <Text style={s.reply}>
+      Nếu gia sư chưa check-in, bạn có thể gửi kháng cáo sau {stamp(data.reportAfter, data.booking.startAt)}.
+    </Text>}
+    {(data.canReportAbsence || data.canAppeal) && <Button variant="outline" disabled={disabled} title="Gửi kháng cáo"
+      onPress={() => navigation.appeal(false)} />}
     {data.myAppeals?.map(a => <Card key={a.id} style={s.case}>
       <Text style={s.subject}>{reasonLabels[a.reason]}</Text>
       <View style={s.badge}><Badge variant={a.status === "pending" ? "warning" : a.status === "approved" ? "success" : "danger"}
@@ -78,13 +81,14 @@ function Detail({ data, navigation, refresh, disabled }: {
   </>;
 }
 
-function ReviewAction({ data, refresh }: { data: SessionSummary; refresh: () => void }) {
+function ReviewAction({ data, refresh, primary }: { data: SessionSummary; refresh: () => void; primary?: boolean }) {
   const s = useStyles();
   const [open, toggle] = useState(false);
   const allowed = data.reviewEligibility;
   if (!allowed?.canReview && !allowed?.isReviewed) return null;
   return <>
-    <Button style={s.full} variant="outline" title={allowed.isReviewed ? "Xem đánh giá" : "Viết đánh giá"} onPress={() => toggle(true)} />
+    <Button style={s.full} variant={primary && !allowed.isReviewed ? "primary" : "outline"}
+      title={allowed.isReviewed ? "Xem đánh giá" : "Viết đánh giá"} onPress={() => toggle(true)} />
     {open && <ReviewSheet sessionId={data.id} close={() => toggle(false)} changed={refresh} />}
   </>;
 }
@@ -97,11 +101,11 @@ function Completion({ data, finish, rebook, refresh }: { data: SessionSummary; r
   return <>
     <Ionicons name="checkmark-circle" size={height < 720 ? 52 : 72} color={colors.success} />
     <Text style={s.title}>Hoàn thành buổi học!</Text>
-    <Text style={s.description}>Bạn đã check-in và check-out hợp lệ. Chúc bạn học tốt!</Text>
+    <Text style={s.description}>Bạn đã check-in và check-out hợp lệ. Hãy đánh giá gia sư nhé!</Text>
     <SessionSummaryCard data={data} />
-    <ReviewAction data={data} refresh={refresh} />
+    <ReviewAction data={data} refresh={refresh} primary />
     <Button style={s.full} variant="outline" title="Đặt lại lịch" onPress={rebook} />
-    <Button style={s.full} size="lg" title="Hoàn tất" onPress={finish} />
+    <Button style={s.full} size="lg" variant={data.reviewEligibility?.canReview ? "outline" : "primary"} title="Hoàn tất" onPress={finish} />
   </>;
 }
 

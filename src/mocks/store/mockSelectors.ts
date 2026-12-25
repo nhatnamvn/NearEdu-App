@@ -23,16 +23,19 @@ export function ownTutor(ctx: Context) {
 
 export const learnerScore = (db: MockState, key: string) => found(db.scores.learners.find(r => r.userId === key));
 export const tutorScore = (db: MockState, key: string) => found(db.scores.tutors.find(r => r.userId === key));
-// Only a completed, non-absent lesson can substantiate a public review.
+// Only a non-absent, non-cancelled lesson where the learner completed check-in & check-out can substantiate a public review.
 export function publicReviews(db: MockState) {
   const bookings = new Map(db.bookings.map(b => [b.id, b]));
-  const lessons = new Map(db.sessions.filter(s => s.state === "completed" && !s.absentMode)
+  const lessons = new Map(db.sessions.filter(s => s.state !== "cancelled" && s.state !== "ended_for_absence" && !s.absentMode)
     .map(s => [s.id, bookings.get(s.bookingId)]));
   const seen = new Set<string>();
   return db.reviews.filter(r => {
     const lesson = lessons.get(r.sessionId);
+    const learnerDone = db.attendance.some(a =>
+      a.sessionId === r.sessionId && a.userId === r.learnerId &&
+      a.status === "checked_out" && a.checkedInAt && a.checkedOutAt);
     if (lesson?.status !== "accepted" || lesson.tutorId !== r.tutorId || lesson.learnerId !== r.learnerId ||
-      !Number.isInteger(r.stars) || r.stars < 1 || r.stars > 5 || seen.has(r.sessionId)) return false;
+      !learnerDone || !Number.isInteger(r.stars) || r.stars < 1 || r.stars > 5 || seen.has(r.sessionId)) return false;
     seen.add(r.sessionId);
     return true;
   });
@@ -92,10 +95,15 @@ export function eligibility(db: MockState, s: LearningSession): ReviewEligibilit
   const r = db.reviews.find(item => item.sessionId === s.id);
   const records = db.attendance.filter(a => a.sessionId === s.id);
   const booking = get(db.bookings,s.bookingId);
-  const complete = booking.status === "accepted" && booking.learnerId !== participant(db,booking,"tutor") &&
-    records.length === 2 && records.every(a => a.status === "checked_out" && a.checkedInAt && a.checkedOutAt);
+  const learnerRecord = records.find(a => a.userId === booking.learnerId);
+  const learnerDone = !!learnerRecord && learnerRecord.status === "checked_out" &&
+    !!learnerRecord.checkedInAt && !!learnerRecord.checkedOutAt;
+  const bothDone = records.length === 2 && records.every(a => a.status === "checked_out" && a.checkedInAt && a.checkedOutAt);
+  const eligible = booking.status === "accepted" && booking.learnerId !== participant(db,booking,"tutor") &&
+    !s.absentMode && s.state !== "cancelled" && s.state !== "ended_for_absence" &&
+    (policy.completeWhenBothCheckedOut ? bothDone && s.state === "completed" : learnerDone);
   return r ? { isReviewed: true, reviewId: r.id, canReview: false } :
-    { isReviewed: false, canReview: complete && s.state === "completed" && !s.absentMode };
+    { isReviewed: false, canReview: eligible };
 }
 
 export function reviewView(c: Context, r: Review): Review {
@@ -115,12 +123,13 @@ export function sessionView(ctx: Context, sessionId: string): SessionSummary {
   });
   const cancellation = db.cancellations.find(c => c.sessionId === s.id);
   const checkInOpensAt = shift(b.startAt,-policy.checkWindowMinutes);
-  const checkOutOpensAt = shift(b.endAt,-policy.checkWindowMinutes);
+  const checkOutOpensAt = b.endAt;
+  const checkOutClosesAt = shift(b.endAt,policy.checkOutWindowMinutes);
   const state = s.state === "confirmed" && now >= b.startAt ? "in_progress" : s.state;
   const active = b.status === "accepted" && !s.absentMode && !s.closedAt &&
     (state === "confirmed" || state === "in_progress");
   const freeCancellationUntil = shift(b.startAt,-policy.earlyCancellationMinutes);
-  const review = mode === "tutor" && s.state === "completed" ?
+  const review = mode === "tutor" && !s.absentMode && s.state !== "cancelled" && s.state !== "ended_for_absence" ?
     publicReviews(db).find(r => r.sessionId === s.id) : undefined;
   const myAppeals = db.appeals.filter(a => a.sessionId === s.id && a.reporterId === ctx.userId &&
     (!a.reporterMode || a.reporterMode === mode))
@@ -135,7 +144,7 @@ export function sessionView(ctx: Context, sessionId: string): SessionSummary {
   const waitingSince = self.checkedInAt && self.checkedInAt > b.startAt ? self.checkedInAt : b.startAt;
   const { learnerId, tutorId, subjectId, startAt, endAt, durationMinutes, rateSnapshotVnd, quotedVnd, meetingPlace, note } = b;
   return {
-    ...s, state, subjectName: get(db.subjects, subjectId).name, participants, attendance, checkInOpensAt, checkOutOpensAt,
+    ...s, state, subjectName: get(db.subjects, subjectId).name, participants, attendance, checkInOpensAt, checkOutOpensAt, checkOutClosesAt,
     booking: { learnerId, tutorId, subjectId, startAt, endAt, durationMinutes, rateSnapshotVnd, quotedVnd, meetingPlace, note },
     myStatus: active && self.checkedOutAt ? "completed" : state === "confirmed" ? "upcoming" : state,
     cancellation: cancellation && { ...cancellation, canRespond: !!cancellation.canRespond && !cancellation.response && cancellation.actorMode !== mode &&
@@ -148,8 +157,8 @@ export function sessionView(ctx: Context, sessionId: string): SessionSummary {
       shift(waitingSince,policy.absenceWaitMinutes) : undefined,
     canCancel: active && !cancellation && state === "confirmed" && attendance.every(a => !a.checkedInAt),
     canCheckIn: active && !self.checkedInAt && now >= checkInOpensAt,
-    canCheckOut: active && self.status === "checked_in" && now >= checkOutOpensAt,
+    canCheckOut: active && self.status === "checked_in" && now >= checkOutOpensAt && now <= checkOutClosesAt,
     canReportAbsence: active && self.status === "checked_in" && !other.checkedInAt &&
-      now > shift(waitingSince,policy.absenceWaitMinutes),
+      now >= shift(waitingSince,policy.absenceWaitMinutes),
   };
 }

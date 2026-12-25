@@ -58,24 +58,59 @@ export default function AppealScreen({ id, absent, teaching, reviewId, back, his
   },[leave]));
   const [choice, select] = useState<AppealType>();
   useEffect(() => { setError(""); }, [picker.images, setError]);
-  const options = data?.appealReasons ?? [];
-  const selected = dispute ? "incorrect_review" : absent ? (teaching ? "learner_absent" : "tutor_absent") :
-    choice && options.includes(choice) ? choice : options.length === 1 ? options[0] : undefined;
-  const deadline = !dispute && !absent ? data?.submitDeadlineAt : undefined;
+  const technicalOptions = data?.appealReasons ?? [];
+  const checkReason: AppealType = reporter && data?.attendance.find(a => a.userId === reporter.userId)?.checkedInAt
+    ? "missed_check_out" : "missed_check_in";
+  const otherCheckedIn = !!data?.attendance.find(a => a.userId !== reporter?.userId)?.checkedInAt;
+  const absenceReason: AppealType = teaching ? "learner_absent" : "tutor_absent";
+  const allReasons: { reason: AppealType; enabled: boolean; note?: string }[] = [
+    {
+      reason: checkReason,
+      enabled: technicalOptions.includes(checkReason),
+      note: !technicalOptions.includes(checkReason) ? "Chưa mở hoặc đã gửi" : undefined,
+    },
+    {
+      reason: "gps_error",
+      enabled: technicalOptions.includes("gps_error"),
+      note: !technicalOptions.includes("gps_error") ? "Chưa mở hoặc đã gửi" : undefined,
+    },
+    {
+      reason: absenceReason,
+      enabled: !!data?.canReportAbsence,
+      note: data?.canReportAbsence ? undefined
+        : otherCheckedIn ? "Đối phương đã check-in"
+        : data?.reportAfter ? "Mở sau " + stamp(data.reportAfter, data.booking.startAt)
+        : "Chưa đủ điều kiện",
+    },
+    ...(teaching ? [{
+      reason: "incorrect_review" as const,
+      enabled: !!data?.review?.canAppeal,
+      note: data?.review?.canAppeal ? undefined
+        : data?.review ? "Đã gửi kháng cáo đánh giá" : "Chưa có đánh giá",
+    }] : []),
+  ];
+  const enabledReasons = allReasons.filter(item => item.enabled).map(item => item.reason);
+  const preferred: AppealType | undefined = dispute ? "incorrect_review" : absent ? absenceReason : undefined;
+  const selected = choice && enabledReasons.includes(choice) ? choice
+    : preferred && enabledReasons.includes(preferred) ? preferred
+    : enabledReasons[0];
+  const isAbsence = selected === "tutor_absent" || selected === "learner_absent";
+  const isReviewDispute = selected === "incorrect_review";
+  const deadline = !isReviewDispute && !isAbsence ? data?.submitDeadlineAt : undefined;
   const remaining = deadline && data?.serverNow ? Math.ceil((Date.parse(deadline) - Date.parse(data.serverNow)) / 60000) : undefined;
-  const available = dispute ? !absent && review?.canAppeal : absent ? data?.canReportAbsence : data?.canAppeal;
+  const available = dispute ? !absent && !!review?.canAppeal : enabledReasons.length > 0;
   const unavailable = dispute ? "Đánh giá không khớp hoặc không còn quyền kháng cáo." : absent ? "Buổi học không còn đủ điều kiện báo vắng. Hãy kiểm tra lại điểm danh." :
     remaining !== undefined && remaining <= 0 ? "Đã hết thời hạn gửi kháng cáo." : "Không còn sự cố đủ điều kiện kháng cáo.";
-  const title = absent ? (teaching ? "Báo học viên vắng mặt" : "Báo gia sư vắng mặt") : "Gửi kháng cáo";
+  const title = isAbsence ? (teaching ? "Báo học viên vắng mặt" : "Báo gia sư vắng mặt") : "Gửi kháng cáo";
   function submit() {
     const images = picker.images;
     if (!data || !available || !reporter) return;
-    if (!selected || (selected === "incorrect_review" ? !review : !absent && !options.includes(selected))) {
+    if (!selected || !enabledReasons.includes(selected)) {
       return setError("Vui lòng chọn vấn đề cần kháng cáo.");
     }
-    if (!isEvidenceList(images) || (absent && !images.length)) return setError("Vui lòng thêm ảnh minh chứng.");
+    if (!isEvidenceList(images) || (isAbsence && !images.length)) return setError("Vui lòng thêm ảnh minh chứng.");
     if (!description.trim()) return setError("Vui lòng nhập nội dung giải trình.");
-    const key = JSON.stringify([id, data.version, selected, reviewId, review?.version, description, images]);
+    const key = JSON.stringify([id, data.version, selected, reviewId ?? data.review?.id, review?.version ?? data.review?.version, description, images]);
     void send(key, async requestId => {
       if (!await canReadPhotos(images)) return { ok: false, error: {
         code: "VALIDATION_ERROR", retryable: true, message: "Ảnh không còn đọc được. Hãy xóa và chọn lại.",
@@ -83,19 +118,20 @@ export default function AppealScreen({ id, absent, teaching, reviewId, back, his
       const payload = { sessionId: id, requestId, expectedVersion: data.version, expectedReporterId: reporter.userId,
         expectedMode: reporter.mode, description: description.trim(), images };
       if (selected === "incorrect_review") {
-        if (!review) return { ok: false, error: { code: "INVALID_STATE", retryable: false, message: unavailable } };
-        const latest = await reviews.getReview(review.id);
+        const targetReview = review ?? (teaching ? data.review : undefined);
+        if (!targetReview) return { ok: false, error: { code: "INVALID_STATE", retryable: false, message: unavailable } };
+        const latest = await reviews.getReview(targetReview.id);
         if (!latest.ok) return latest;
         const row = latest.data;
-        if (row.id !== review.id || row.sessionId !== id || row.learnerId !== data.booking.learnerId ||
-            row.tutorId !== data.booking.tutorId || row.version !== review.version || !row.canAppeal) {
+        if (row.id !== targetReview.id || row.sessionId !== id || row.learnerId !== data.booking.learnerId ||
+            row.tutorId !== data.booking.tutorId || row.version !== targetReview.version || !row.canAppeal) {
           return { ok: false, error: { code: "INVALID_STATE", retryable: false,
             message: "Đánh giá đã thay đổi. Hãy kiểm tra lại trước khi gửi." } };
         }
-        return appeal.createAppeal({ ...payload, reason: selected, reviewId: review.id, expectedReviewVersion: review.version });
+        return appeal.createAppeal({ ...payload, reason: selected, reviewId: targetReview.id, expectedReviewVersion: targetReview.version });
       }
       return appeal.createAppeal({ ...payload, reason: selected });
-    }, absent ? "Đã tiếp nhận báo vắng · Chờ xét duyệt" : "Đã gửi kháng cáo · Chờ xét duyệt", absent ? history : back);
+    }, isAbsence ? "Đã tiếp nhận báo vắng · Chờ xét duyệt" : "Đã gửi kháng cáo · Chờ xét duyệt", isAbsence ? history : back);
   }
   return <KeyboardAvoidingView style={[s.flex, { maxHeight: visibleHeight }]} behavior={Platform.OS === "ios" ? "padding" : undefined}>
     <ScreenContainer padding={0} edges={teaching ? ["bottom","left","right"] : undefined}>
@@ -112,7 +148,7 @@ export default function AppealScreen({ id, absent, teaching, reviewId, back, his
           </Card>
           <View style={s.notice}>
             <Ionicons name="time-outline" size={20} color={colors.primary} />
-            <Text style={s.info}>{!available ? unavailable : absent ?
+            <Text style={s.info}>{!available ? unavailable : isAbsence ?
               "Buổi học kết thúc khi gửi báo vắng. Quản trị viên sẽ xem xét minh chứng trước khi quyết định xử lý." :
               deadline && remaining !== undefined ?
                 "Hạn gửi " + stamp(deadline, data.booking.startAt) + " · Còn khoảng " +
@@ -120,31 +156,34 @@ export default function AppealScreen({ id, absent, teaching, reviewId, back, his
                 "Quản trị viên sẽ xem xét nội dung và minh chứng sau khi bạn gửi."}</Text>
           </View>
           <Card style={s.card}>
-            <Text style={s.title}>1. {absent ? "Vấn đề cần báo" : "Chọn vấn đề cần kháng cáo"}</Text>
-            {dispute ? <Text style={s.body}>Kháng cáo đánh giá</Text> :
-              absent ? <Text style={s.body}>{teaching ? reasonLabels.learner_absent : reasonLabels.tutor_absent} · Bạn đã check-in và chờ tại điểm hẹn.</Text> :
-              options.map(reason => <Pressable key={reason} accessibilityRole="radio"
-                accessibilityState={{ checked: selected === reason }} disabled={busy}
-                style={[s.choice, selected === reason && s.selected]} onPress={() => { select(reason); setError(""); }}>
-                <Ionicons name={selected === reason ? "radio-button-on" : "radio-button-off"} size={21}
-                  color={selected === reason ? colors.primary : colors.textSecondary} />
-                <Text style={s.body}>{reasonLabels[reason]}</Text>
-              </Pressable>)}
+            <Text style={s.title}>1. Chọn vấn đề cần kháng cáo</Text>
+            {allReasons.map(item => <Pressable key={item.reason} accessibilityRole="radio"
+              accessibilityState={{ checked: selected === item.reason, disabled: busy || !item.enabled }}
+              disabled={busy || !item.enabled}
+              style={[s.choice, selected === item.reason && s.selected, !item.enabled && { opacity: 0.55 }]}
+              onPress={() => { select(item.reason); setError(""); }}>
+              <Ionicons name={selected === item.reason ? "radio-button-on" : "radio-button-off"} size={21}
+                color={selected === item.reason ? colors.primary : colors.textSecondary} />
+              <View style={{ flex: 1 }}>
+                <Text style={s.body}>{reasonLabels[item.reason]}</Text>
+                {!!item.note && <Text style={s.note}>{item.note}</Text>}
+              </View>
+            </Pressable>)}
           </Card>
-          <Card><EvidencePicker picker={picker} required={absent} disabled={busy} /></Card>
+          <Card><EvidencePicker picker={picker} required={isAbsence} disabled={busy} /></Card>
           <Card style={s.card}>
             <Text style={s.title}>3. Mô tả chi tiết lý do *</Text>
             <Input accessibilityLabel="Nội dung giải trình" multiline textAlignVertical="top"
-              placeholder={absent ? "Bạn đã chờ bao lâu và liên hệ đối phương như thế nào?" : dispute ? "Nội dung nào trong đánh giá chưa chính xác?" : "Mô tả sự cố và thời điểm xảy ra…"}
+              placeholder={isAbsence ? "Bạn đã chờ bao lâu và liên hệ đối phương như thế nào?" : isReviewDispute ? "Nội dung nào trong đánh giá chưa chính xác?" : "Mô tả sự cố và thời điểm xảy ra…"}
               value={description} disabled={busy} style={s.input} onChangeText={value => { setDescription(value); setError(""); }} />
           </Card>
           {loadError && <ErrorState variant="compact" title={loadError.message} onRetry={refresh} />}
         </ScrollView>
         <View style={s.footer}>
           {!!error && <Text accessibilityRole="alert" style={s.error}>{error}</Text>}
-          <Button title={absent ? "Xác nhận gửi báo vắng" : title} loading={busy}
+          <Button title={isAbsence ? "Xác nhận gửi báo vắng" : title} loading={busy}
             disabled={!available || !!loadError || loading || picker.busy ||
-              (!!teaching && (!selected || !description.trim() || (absent && !picker.images.length)))} onPress={submit} />
+              (!!teaching && (!selected || !description.trim() || (isAbsence && !picker.images.length)))} onPress={submit} />
         </View>
       </>}
     </ScreenContainer>

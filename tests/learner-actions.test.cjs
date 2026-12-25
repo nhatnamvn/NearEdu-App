@@ -118,8 +118,8 @@ test("G4 TC26–37,57 · wait from later arrival, simultaneous tutor, evidence a
     const x=setup(); x.time(0);
     await fail(x.appeal(),"INVALID_STATE");
     x.time(60);await ok(x.enter());
-    for(const t of [959,960]){x.time(t);await fail(x.appeal(),"TOO_EARLY");}
-    x.time(961);assert.equal((await x.view()).canReportAbsence,true);
+    for(const t of [658,659]){x.time(t);await fail(x.appeal(),"TOO_EARLY");}
+    x.time(660);assert.equal((await x.view()).canReportAbsence,true);
     await fail(x.appeal(undefined,{images:[]}),"VALIDATION_ERROR");
     if(race){
       x.tutor();await ok(x.enter());x.learner();
@@ -167,10 +167,10 @@ test("G5 TC38–50 · reason-specific opening, deadline, private photos and owne
 
 test("G6 TC51–55,58,61–65,68–69 · global completion only, rating, lists and public tutor",async()=>{
   for(const stars of [1,5]){
-    const x=setup();x.time(3000);
+    const x=setup();x.time(3600);
     await fail(x.review(5),"INVALID_STATE");
     await ok(x.enter());await ok(x.leave());
-    await fail(x.review(1),"INVALID_STATE");
+    assert.equal((await x.view()).reviewEligibility.canReview,true);
     x.tutor();await ok(x.enter());await ok(x.leave());x.learner();
     for(const n of [0,-1,6,2.5])await fail(x.review(n),"VALIDATION_ERROR");
     const get=()=>ok(x.api.discovery.getTutorDetail(x.b.tutorId));
@@ -212,11 +212,11 @@ test("G8 · checkout appeal window, stale reporter, retry and rejection while su
   x.time(0);
   await ok(x.enter());
   await fail(x.cancel({reason:"Muộn"}),"INVALID_STATE");
-  x.time(2999);
+  x.time(3599);
   await fail(x.appeal("missed_check_out"),"TOO_EARLY");
-  x.time(3000);
+  x.time(3600);
   const eligible=await x.view();
-  assert.equal(Date.parse(eligible.submitDeadlineAt)-Date.parse(x.b.endAt),85800000);
+  assert.equal(Date.parse(eligible.submitDeadlineAt)-Date.parse(x.b.endAt),86400000);
   assert.deepEqual(eligible.appealReasons,["missed_check_out","gps_error"]);
   const technical=()=>x.appeal("missed_check_out",{expectedReporterId:x.b.learnerId,images:[]});
   x.tutor();
@@ -230,7 +230,7 @@ test("G8 · checkout appeal window, stale reporter, retry and rejection while su
   assert.deepEqual(await ok(technical()),saved);
   assert.equal(saved.appeal.submitDeadlineAt,eligible.submitDeadlineAt);
   assert.equal((await x.view()).myAppeals.length,1);
-  x.time(3000+86400);
+  x.time(3600+86400);
   await fail(x.appeal("gps_error"),"INVALID_STATE");
   x.verify();
 });
