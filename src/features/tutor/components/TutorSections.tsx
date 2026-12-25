@@ -55,7 +55,7 @@ export function TutorLocationSection({ location }: { location?: PublicLocation }
         <Ionicons name="location" size={22} color={colors.primary} />
         <View style={s.place}>
           <Text style={s.weekday}>{location.label}</Text>
-          <Text style={s.note}>Khu vực dạy dự kiến</Text>
+          <Text style={s.note}>Khu vực tương đối · Không lộ số nhà riêng</Text>
         </View>
         {validPoint(point) && <Pressable accessibilityRole="link" style={s.maps} onPress={openMaps}>
           <Ionicons name="map-outline" size={16} color={colors.primary} />

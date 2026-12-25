@@ -52,6 +52,7 @@ export function AttendancePanel({ data, model, disabled, teaching }: {
   const label = entered ? "Check-out" : "Check-in";
   const ready = location?.state === "granted" || location?.state === "near";
   const time = (instant: string) => stamp(instant, data.booking.startAt);
+  const checkOutExpired = entered && !!data.checkOutClosesAt && !!data.serverNow && data.serverNow > data.checkOutClosesAt;
   return <Card style={s.card}>
     <View style={s.row}>
       <Ionicons name="location-outline" color={colors.primary} size={21} />
@@ -61,9 +62,10 @@ export function AttendancePanel({ data, model, disabled, teaching }: {
     {record?.checkedOutAt && <Text style={s.success}>✓ Đã check-out lúc {time(record.checkedOutAt)}</Text>}
     {active ? <>
       <Text style={s.note}>Mỗi lần điểm danh cần GPS cách điểm hẹn dưới {attendanceRadiusM} m.</Text>
-      {!action && opens && <Text style={s.status}>Bạn có thể {label.toLowerCase()} từ {time(opens)}.</Text>}
+      {checkOutExpired ? <Text style={s.warning}>Đã quá hạn check-out ({time(data.checkOutClosesAt!)}). Hãy gửi kháng cáo nếu gặp sự cố.</Text>
+        : !action && opens && <Text style={s.status}>Bạn có thể {label.toLowerCase()} từ {time(opens)}{entered && data.checkOutClosesAt ? " đến " + time(data.checkOutClosesAt) : ""}.</Text>}
       {!entered && data.checkOutOpensAt &&
-        <Text style={s.note}>Check-out từ {time(data.checkOutOpensAt)} sau khi check-in.</Text>}
+        <Text style={s.note}>Check-out từ {time(data.checkOutOpensAt)}{data.checkOutClosesAt ? " đến " + time(data.checkOutClosesAt) : ""} sau khi check-in.</Text>}
       {action && <Gps model={model} />}
       <Button title={busy === "submit" ? "Đang xác nhận…" : label} loading={busy === "submit"}
         disabled={disabled || !action || !ready || (!!busy && busy !== "submit")}

@@ -87,9 +87,9 @@ test("D2 exact windows, strict unrounded radius and concurrent writes",async()=>
     await fails(x.enter("invalid"+i,p),"VALIDATION_ERROR");
   for(const method of [x.enter,x.leave]){
     if(method===x.leave){
-      x.clock("09:19:59");
+      x.clock("09:29:59");
       await fails(method("early-out"),"TOO_EARLY");
-      x.clock("09:20:00");
+      x.clock("09:30:00");
     }
     const prefix=method===x.enter?"in":"out";
     for(const meters of [0,50,150,199.9,199.999,200,200.1,500]){
@@ -101,7 +101,7 @@ test("D2 exact windows, strict unrounded radius and concurrent writes",async()=>
     assert.equal(results.filter(r=>r.ok).length,1);
     const record=results.find(r=>r.ok).data.record;
     assert.equal(record.userId,x.t.userId);
-    assert.equal(Date.parse(record.checkedOutAt??record.checkedInAt),Date.parse(at(prefix==="in"?"07:50:00":"09:20:00")));
+    assert.equal(Date.parse(record.checkedOutAt??record.checkedInAt),Date.parse(at(prefix==="in"?"07:50:00":"09:30:00")));
     await fails(method(prefix+"repeat"),"INVALID_STATE");
   }
 });
@@ -130,7 +130,7 @@ for(const first of ["learner","tutor"])test("D3 independent attendance, counts a
   assert.equal((await schedule(x,first==="tutor"?"history":"upcoming")).length,1);
   x.learner();
   assert(await x.schedule(first==="learner"?"history":"upcoming"));
-  x.clock("10:12:00");
+  x.clock("09:39:00");
   x[second]();
   await ok(x.leave("two"));
   x.tutor();
@@ -152,7 +152,7 @@ for(const first of ["learner","tutor"])test("D3 independent attendance, counts a
 
 test("D4 fresh GPS on each submission, lost checkout reply reconciled",async()=>{
   const x=await setup();
-  x.tutor();x.clock("10:00:00");
+  x.tutor();x.clock("09:35:00");
   let reads=0;
   const locate=()=>locateForAttendance(gps(north(x.point,++reads===2?500:50)),6,x.point);
   assert.equal((await attempt(x,locate,"a")).record.status,"checked_in");

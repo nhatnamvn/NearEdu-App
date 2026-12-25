@@ -69,9 +69,10 @@ export interface SessionSummary extends LearningSession {
   reportAfter?: ISODateTime;
   appealReasons?: readonly AppealType[];
   myAppeals?: readonly Pick<Appeal, "id" | "reason" | "status" | "reviewId" | "decisionReason" | "submittedAt">[];
-  /** Server windows may open 10 minutes before start/end. GPS must be strictly under 200 m. */
+  /** Check-in opens 10 min before start; check-out opens at end and stays open for 10 min. GPS < 200 m. */
   checkInOpensAt?: ISODateTime;
   checkOutOpensAt?: ISODateTime;
+  checkOutClosesAt?: ISODateTime;
   canCheckIn?: boolean;
   canCheckOut?: boolean;
   canReportAbsence?: boolean;

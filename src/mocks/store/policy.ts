@@ -10,11 +10,12 @@ import { bookingDurations } from "../../services/bookingRules";
 // Q7 Registration starts a session in the selected mode after OTP. Q8 Accepted bookings do not auto-create chats.
 export const policy = {
   newMonthScore: 5,
-  absenceWaitMinutes: 15,
+  absenceWaitMinutes: 10,
   checkWindowMinutes: 10,
+  checkOutWindowMinutes: 10,
   distanceLimitM: attendanceRadiusM,
   earlyCancellationMinutes: 300,
   responseDelta: { forgiven: -0.5, not_forgiven: -1 },
   durations: bookingDurations,
-  completeWhenBothCheckedOut: true,
+  completeWhenBothCheckedOut: false,
 };

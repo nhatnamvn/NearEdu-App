@@ -57,7 +57,8 @@ export function createMockDataset(referenceTime?: string | Date, seed = 0) {
     const review = reviews.find(r => r.sessionId === s.id);
     const cancellation = cancellations.find(c => c.sessionId === s.id);
     const checkInOpensAt = shift(booking.startAt, -10);
-    const checkOutOpensAt = shift(booking.endAt, -10);
+    const checkOutOpensAt = booking.endAt;
+    const checkOutClosesAt = shift(booking.endAt, 10);
     return participants.map(({ mode, userId }) => {
       const own = records.find(a => a.userId === userId);
       const summary: SessionSummary = {
@@ -67,10 +68,10 @@ export function createMockDataset(referenceTime?: string | Date, seed = 0) {
         reviewEligibility: mode === "tutor" ? undefined : review
           ? { isReviewed: true, canReview: false, reviewId: review.id }
           : { isReviewed: false, canReview: s.state === "completed" },
-        checkInOpensAt, checkOutOpensAt,
+        checkInOpensAt, checkOutOpensAt, checkOutClosesAt,
         canCancel: s.state === "confirmed",
         canCheckIn: s.state === "in_progress" && own?.status === "not_checked_in" && clock.now >= checkInOpensAt,
-        canCheckOut: s.state === "in_progress" && own?.status === "checked_in" && clock.now >= checkOutOpensAt,
+        canCheckOut: s.state === "in_progress" && own?.status === "checked_in" && clock.now >= checkOutOpensAt && clock.now <= checkOutClosesAt,
       };
       return { userId, mode, summary };
     });

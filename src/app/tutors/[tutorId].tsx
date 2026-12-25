@@ -7,10 +7,10 @@ import TutorDetailScreen from "@/features/tutor/screens/TutorDetailScreen";
 export default function TutorDetailRoute() {
   const router = useRouter();
   const { tutorId } = useLocalSearchParams<{ tutorId: string }>();
-  const { origin, setOrigin } = useRecommendationRequest();
+  const { origin, setOrigin, lastCenter } = useRecommendationRequest();
   // Capture this entry's origin once. A later deep link must not change a stacked profile.
   const [entry] = useState(origin);
-  const center = entry?.tutorId === tutorId ? entry.center : undefined;
+  const center = (entry?.tutorId === tutorId ? entry.center : undefined) ?? lastCenter;
   useEffect(() => { if (entry) setOrigin(undefined); }, [entry, setOrigin]);
   const back = useCallback(() => {
     if (router.canGoBack()) router.back();

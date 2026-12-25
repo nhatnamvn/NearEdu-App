@@ -8,6 +8,8 @@ type Context = {
   setRequest: (request?: RecommendationRequest) => void;
   origin?: Origin;
   setOrigin: (origin?: Origin) => void;
+  lastCenter?: Coordinates;
+  setLastCenter: (center?: Coordinates) => void;
 };
 const RecommendationContext = createContext<Context | null>(null);
 
@@ -15,13 +17,19 @@ const RecommendationContext = createContext<Context | null>(null);
 export function RecommendationProvider({ active, children }: { active: boolean; children: ReactNode }) {
   const [request, setRequest] = useState<RecommendationRequest>();
   const [origin, setOrigin] = useState<Origin>();
+  const [lastCenter, setLastCenter] = useState<Coordinates>();
   useEffect(() => {
     if (!active) {
       setRequest(undefined);
       setOrigin(undefined);
+      setLastCenter(undefined);
     }
   }, [active]);
-  return <RecommendationContext.Provider value={{ request: active ? request : undefined, setRequest, origin: active ? origin : undefined, setOrigin }}>
+  return <RecommendationContext.Provider value={{
+    request: active ? request : undefined, setRequest,
+    origin: active ? origin : undefined, setOrigin,
+    lastCenter: active ? lastCenter : undefined, setLastCenter,
+  }}>
     {children}
   </RecommendationContext.Provider>;
 }

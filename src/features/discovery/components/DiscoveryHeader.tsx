@@ -3,7 +3,7 @@ import { NotificationBell } from "@/features/notifications/NotificationBell";
 import Ionicons from "@expo/vector-icons/Ionicons";
 import { Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
 import { radius, shadows, spacing, typography } from "@/shared/theme";
-import { countGroups, defaults, periods, priceOption, toggle, type FilterValues } from "../utils/filters";
+import { countGroups, periods, priceOption, toggle, type FilterValues } from "../utils/filters";
 import { formatRadius } from "../utils/format";
 import { locationTitle } from "../utils/searchLocation";
 import type { Discovery } from "../hooks/useDiscovery";
@@ -21,6 +21,9 @@ export function DiscoveryHeader({ model: m, openRadius, openFilters, openAI }: P
   const { center, pinning } = m.location;
   const filter = m.appliedFilter;
   const count = countGroups(filter);
+  const hasChips = Boolean(
+    filter.subjectIds.length || filter.priceRange || filter.periods?.length || filter.verifiedOnly,
+  );
   const isMap = m.viewMode === "map";
   const area = locationTitle(center);
   return <View style={[s.header, isMap && s.map]}>
@@ -51,7 +54,7 @@ export function DiscoveryHeader({ model: m, openRadius, openFilters, openAI }: P
         <Text style={s.text}>{isMap ? "Danh sách" : "Bản đồ"}</Text>
       </Pressable>
     </View>
-    {count > 0 && <AppliedChips model={m} />}
+    {hasChips && <AppliedChips model={m} />}
   </View>;
 }
 
@@ -68,7 +71,6 @@ function AppliedChips({ model: m }: { model: Discovery }) {
   return <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={s.chips}>
     {f.subjectIds.map(id => chip(id, m.subjects.items?.find(t => t.id === id)?.name ?? "Môn học",
       { subjectIds: toggle(f.subjectIds, id) }))}
-    {f.radiusM !== defaults.radiusM && chip("radius", formatRadius(f.radiusM), { radiusM: defaults.radiusM })}
     {f.priceRange && chip("price", priceOption(f)?.label ?? "Học phí", { priceRange: undefined })}
     {f.periods?.map(p => chip(p, periods[p], { periods: toggle(f.periods ?? [], p) }))}
     {f.verifiedOnly && chip("verified", "Đã xác thực", { verifiedOnly: false })}
