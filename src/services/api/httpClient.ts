@@ -1,0 +1,134 @@
+import type { ServiceError, ServiceErrorCode, ServiceResult } from "@/types/common";
+import { clearSessionTokens, getAccessToken } from "./tokenStore";
+
+const REQUEST_TIMEOUT_MS = 60000;
+
+function extractMessage(body: unknown, status: number): string {
+  if (body && typeof body === "object") {
+    const obj = body as { detail?: unknown; message?: unknown };
+    if (typeof obj.detail === "string" && obj.detail.trim()) return obj.detail;
+    if (Array.isArray(obj.detail) && obj.detail[0]?.msg) {
+      return String(obj.detail[0].msg);
+    }
+    if (typeof obj.message === "string" && obj.message.trim()) return obj.message;
+  }
+  if (status === 401) return "Phiên đăng nhập đã hết hạn hoặc thông tin chưa đúng.";
+  if (status === 403) return "Bạn không có quyền thực hiện thao tác này.";
+  if (status === 404) return "Không tìm thấy dữ liệu yêu cầu.";
+  if (status === 409) return "Dữ liệu bị trùng hoặc đã được xử lý trước đó.";
+  return "Không thể xử lý yêu cầu. Vui lòng thử lại.";
+}
+
+function mapStatusToCode(status: number, message: string): ServiceErrorCode {
+  const low = message.toLowerCase();
+  if (status === 401) return "UNAUTHORIZED";
+  if (status === 403) {
+    if (low.includes("uy tín")) return "REPUTATION_BLOCKED";
+    return "FORBIDDEN";
+  }
+  if (status === 404) return "NOT_FOUND";
+  if (status === 409) {
+    if (low.includes("đánh giá")) return "ALREADY_REVIEWED";
+    if (low.includes("trùng") || low.includes("lịch")) return "SLOT_CONFLICT";
+    return "DUPLICATE_BOOKING";
+  }
+  if (status === 400 || status === 422) {
+    if (low.includes("cách điểm hẹn") || low.includes("200m")) return "OUT_OF_RANGE";
+    if (low.includes("chưa tới giờ") || low.includes("chờ đủ")) return "TOO_EARLY";
+    if (low.includes("đánh giá") && low.includes("đã")) return "ALREADY_REVIEWED";
+    if (low.includes("trạng thái") || low.includes("đã kết thúc") || low.includes("đã quá hạn")) {
+      return "INVALID_STATE";
+    }
+    return "VALIDATION_ERROR";
+  }
+  return "UNKNOWN_ERROR";
+}
+
+export function apiError(
+  code: ServiceErrorCode,
+  message: string,
+  retryable = false,
+): ServiceResult<never> {
+  const error: ServiceError = { code, message, retryable };
+  return { ok: false, error };
+}
+
+export interface ApiRequestOptions {
+  method?: "GET" | "POST" | "PUT" | "PATCH" | "DELETE";
+  body?: unknown;
+  formData?: FormData;
+  auth?: boolean;
+}
+
+export async function apiFetch<T>(
+  baseUrl: string,
+  path: string,
+  options: ApiRequestOptions = {},
+): Promise<ServiceResult<T>> {
+  const { method = "GET", body, formData, auth = true } = options;
+  const headers: Record<string, string> = { Accept: "application/json" };
+
+  if (auth) {
+    const token = await getAccessToken();
+    if (!token) {
+      return apiError("UNAUTHORIZED", "Vui lòng đăng nhập lại.");
+    }
+    headers.Authorization = `Bearer ${token}`;
+  }
+
+  let payload: BodyInit | undefined;
+  if (formData) {
+    payload = formData;
+  } else if (body !== undefined) {
+    headers["Content-Type"] = "application/json";
+    payload = JSON.stringify(body);
+  }
+
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), REQUEST_TIMEOUT_MS);
+
+  try {
+    const response = await fetch(`${baseUrl}${path}`, {
+      method,
+      headers,
+      body: payload,
+      signal: controller.signal,
+    });
+    const contentType = response.headers.get("content-type") ?? "";
+    const data: unknown = contentType.includes("application/json")
+      ? await response.json().catch(() => null)
+      : null;
+
+    if (!response.ok) {
+      const message = extractMessage(data, response.status);
+      if (auth && response.status === 401) {
+        await clearSessionTokens();
+      }
+      return apiError(mapStatusToCode(response.status, message), message, response.status >= 500);
+    }
+
+    return { ok: true, data: data as T };
+  } catch (err) {
+    const isTimeout = err instanceof Error && err.name === "AbortError";
+    return apiError(
+      "NETWORK_ERROR",
+      isTimeout
+        ? "Máy chủ phản hồi chậm. Vui lòng thử lại sau giây lát."
+        : "Không kết nối được máy chủ NearEdu. Vui lòng kiểm tra mạng.",
+      true,
+    );
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+export function appendImageToFormData(form: FormData, field: string, uri: string, index = 0): void {
+  const clean = uri.split("?")[0] ?? uri;
+  const ext = clean.toLowerCase().endsWith(".png")
+    ? "png"
+    : clean.toLowerCase().endsWith(".webp")
+      ? "webp"
+      : "jpg";
+  const mime = ext === "png" ? "image/png" : ext === "webp" ? "image/webp" : "image/jpeg";
+  form.append(field, { uri, name: `${field}-${index + 1}.${ext}`, type: mime } as unknown as Blob);
+}
