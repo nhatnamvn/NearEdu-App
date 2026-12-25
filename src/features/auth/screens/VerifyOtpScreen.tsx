@@ -22,8 +22,8 @@ export function VerificationForm({ f, maskedPhone, back, simulation = false }: {
   const styles = useAuthStyles();
   const s = useStyles();
   const colors = useColors();
-  return <AuthLayout otp revealActions={simulation} busy={f.busy} title="Xác thực số điện thoại" onBack={back}
-    subtitle={<>{simulation ? "Nhập mã 6 số mô phỏng cho số " : "Mã xác nhận 6 số đã được gửi qua SMS đến số "}<Text style={s.phone}>{maskedPhone}</Text></>}>
+  return <AuthLayout otp revealActions={simulation} busy={f.busy} title="Xác thực tài khoản" onBack={back}
+    subtitle={<>{simulation ? "Nhập mã 6 số mô phỏng cho tài khoản " : "Mã OTP 6 số đã được gửi tới email đăng ký (liên kết với số "}<Text style={s.phone}>{maskedPhone}</Text>{simulation ? "" : "). Vui lòng kiểm tra hộp thư đến hoặc mục Thư rác."}</>}>
     <View style={s.shield}><Ionicons name="shield-checkmark" size={28} color={colors.primary} /></View>
     <OtpInput boxed {...f.bind("otp")} value={f.otp} onChangeText={f.setOtp} returnKeyType="done"
       error={f.time.expired ? "Mã đã hết hạn. Vui lòng gửi lại mã." : f.errors.otp} onSubmitEditing={f.submit} />

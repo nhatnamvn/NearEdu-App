@@ -12,7 +12,7 @@ export default function ForgotPasswordScreen() {
   const s = useStyles();
   const f = useForgotPassword(backToLogin);
   return <AuthLayout busy={f.busy} title="Khôi phục mật khẩu"
-    subtitle="Nhập số điện thoại đã đăng ký để nhận mã OTP đặt lại mật khẩu mới">
+    subtitle="Nhập số điện thoại đã đăng ký — mã OTP 6 số sẽ được gửi tới email liên kết của tài khoản">
     <View style={styles.titles}>
       <Text style={[styles.label,s.title]}>Số điện thoại đã đăng ký</Text>
       <View style={styles.row}>
