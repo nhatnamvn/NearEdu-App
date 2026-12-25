@@ -174,7 +174,8 @@ export interface BackendBookingDto {
   start_time: string;
   end_time: string;
   duration_hours: number;
-  hourly_rate_snapshot: number;
+  hourly_rate?: number;
+  hourly_rate_snapshot?: number;
   total_fee: number;
   location_label: string;
   location_lat: number;
@@ -214,6 +215,7 @@ export function mapAccount(u: BackendMeDto): Account {
     phone: u.phone,
     fullName: u.full_name,
     avatarUrl: u.avatar_url ?? undefined,
+    activeMode: u.active_mode,
   };
 }
 
@@ -348,7 +350,7 @@ export function mapBookingRequest(b: BackendBookingDto): BookingRequest {
       label: b.location_label,
     },
     note: b.note || undefined,
-    rateSnapshotVnd: b.hourly_rate_snapshot,
+    rateSnapshotVnd: b.hourly_rate ?? b.hourly_rate_snapshot ?? 0,
     quotedVnd: b.total_fee,
     status: mapBookingStatus(b.status),
     rejectionReason: b.reject_reason ?? undefined,

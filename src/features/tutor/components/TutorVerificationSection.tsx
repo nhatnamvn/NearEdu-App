@@ -25,11 +25,30 @@ export function TutorVerificationSection({ current, photo, picker, change }: Pro
     const result = await picker.pick(source, 1);
     if (result?.length) change(selectPhoto(photo, { ...result[0], kind }));
   }
+  const savedUri = current?.documents?.[0]?.authorizedUri || current?.documents?.[0]?.localUri;
   return <Card style={s.card}>
     <Text style={s.title}>Thẻ sinh viên / Bằng cấp</Text>
-    {current?.status === "approved" ? <View style={s.row}><Badge variant="success" label="Đã xác minh" /></View> :
-      current?.status === "pending" ? <Text style={s.warning}>Đang chờ duyệt tích xanh</Text> : <>
-        {current?.status === "rejected" && <Text style={s.error}>Chưa được duyệt. {current.rejectionReason} Bạn có thể gửi lại.</Text>}
+    {current?.status === "approved" ? <>
+      <View style={s.row}><Badge variant="success" label="Đã xác minh tích xanh" /></View>
+      {!!savedUri && <View style={s.row}>
+        <Image accessibilityLabel="Ảnh minh chứng đã duyệt" source={{ uri: savedUri }} style={u.preview} />
+        <Text style={[s.note, s.fill]}>Ảnh đã được quản trị viên duyệt (chỉ bạn và quản trị viên xem được).</Text>
+      </View>}
+    </> :
+      current?.status === "pending" ? <>
+        <Text style={s.warning}>Đã gửi minh chứng · Đang chờ Admin duyệt tích xanh</Text>
+        {!!savedUri && <View style={s.row}>
+          <Image accessibilityLabel="Ảnh minh chứng đã gửi" source={{ uri: savedUri }} style={u.preview} />
+          <Text style={[s.note, s.fill]}>Ảnh bạn đã gửi lên hệ thống. Bạn sẽ nhận thông báo khi được duyệt.</Text>
+        </View>}
+      </> : <>
+        {current?.status === "rejected" && <>
+          <Text style={s.error}>Chưa được duyệt. {current.rejectionReason} Bạn có thể gửi lại.</Text>
+          {!!savedUri && !photo && <View style={s.row}>
+            <Image accessibilityLabel="Ảnh minh chứng trước đó" source={{ uri: savedUri }} style={u.preview} />
+            <Text style={[s.note, s.fill]}>Ảnh lần gửi trước (bị từ chối).</Text>
+          </View>}
+        </>}
         <Text style={s.note}>Không bắt buộc. Ảnh chỉ dùng để xét duyệt tích xanh và không hiển thị với học viên.</Text>
         <View style={s.wrap}>
           {(["student_card","degree"] as const).map(type => <Button key={type} size="sm" style={s.compact}

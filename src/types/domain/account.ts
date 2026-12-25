@@ -1,3 +1,4 @@
+import type { ActiveMode } from "../../shared/navigation/types";
 import type { EntityId, MutationInput, Versioned } from "../common";
 
 export interface Account extends Versioned {
@@ -6,6 +7,7 @@ export interface Account extends Versioned {
   readonly phone: string;
   fullName: string;
   avatarUrl?: string;
+  activeMode?: ActiveMode;
 }
 
 export interface UpdateAccountInput extends MutationInput {

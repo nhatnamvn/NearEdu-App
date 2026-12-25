@@ -106,7 +106,11 @@ export function createApiServices(rawBaseUrl?: string): Services {
         await saveSessionTokens(res.data.access_token, userId);
         return {
           ok: true,
-          data: { userId, accessToken: res.data.access_token },
+          data: {
+            userId,
+            accessToken: res.data.access_token,
+            activeMode: res.data.user.active_mode,
+          },
         };
       },
 
