@@ -133,7 +133,8 @@ export function createApiServices(rawBaseUrl?: string): Services {
         if (res.data.otp_channel === "none") {
           return apiError(
             "UNKNOWN_ERROR",
-            "Chưa gửi được email OTP. Kiểm tra RESEND_API_KEY trên Render (gói free chỉ gửi tới email đăng ký Resend).",
+            "Hiện chưa gửi được mã OTP tới email. Vui lòng thử lại sau ít phút.",
+            true,
           );
         }
         const challengeId = `reg-${res.data.user.id}-${Date.now()}`;
@@ -195,7 +196,8 @@ export function createApiServices(rawBaseUrl?: string): Services {
         if (res.data?.otp_channel === "none") {
           return apiError(
             "UNKNOWN_ERROR",
-            "Chưa gửi được email OTP. Kiểm tra lại email đăng ký Resend hoặc logs trên Render.",
+            "Hiện chưa gửi được mã OTP tới email. Vui lòng thử lại sau ít phút.",
+            true,
           );
         }
         return {
