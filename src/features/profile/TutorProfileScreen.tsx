@@ -24,7 +24,7 @@ function Identity({ account, tutor, verification }: TutorProfileData) {
       <View style={s.identity}>
         <View style={s.nameRow}>
           <Text style={s.name}>{account.fullName}</Text>
-          {verified && <Ionicons accessibilityLabel="Đã xác minh" name="checkmark-circle" size={19} color={colors.primary} />}
+          {verified && <Ionicons accessibilityLabel="Đã xác minh" name="checkmark-circle" size={19} color={colors.success} />}
         </View>
         <View style={s.meta}>
           {tutor && <Rating value={tutor} />}

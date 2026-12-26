@@ -434,13 +434,16 @@ export function createApiServices(
 
       async submitVerification(input) {
         const uri = input.assetIds[0];
-        if (!uri) return apiError("VALIDATION_ERROR", "Vui lòng chọn ảnh thẻ sinh viên.");
-        const form = new FormData();
-        appendImageToFormData(form, "file", uri);
+        if (!uri) return apiError("VALIDATION_ERROR", "Vui lòng chọn ảnh minh chứng.");
+        const buildForm = () => {
+          const form = new FormData();
+          appendImageToFormData(form, "file", uri);
+          return form;
+        };
         const res = await apiFetch<{ verification_status: string; verification_image_url?: string }>(
           baseUrl,
           "/tutors/me/verification",
-          { method: "POST", formData: form },
+          { method: "POST", formData: buildForm },
         );
         if (!res.ok) return res;
         const me = await apiFetch<BackendTutorDto>(baseUrl, "/tutors/me");
@@ -887,16 +890,19 @@ export function createApiServices(
 
     appeal: {
       async createAppeal(input) {
-        const form = new FormData();
-        form.append("booking_id", input.sessionId);
-        form.append("appeal_type", mapAppealTypeToBackend(input.reason));
-        form.append("reason", input.description.trim());
-        (input.images ?? []).forEach((img, idx) => {
-          appendImageToFormData(form, "files", img.localUri, idx);
-        });
+        const buildForm = () => {
+          const form = new FormData();
+          form.append("booking_id", input.sessionId);
+          form.append("appeal_type", mapAppealTypeToBackend(input.reason));
+          form.append("reason", input.description.trim());
+          (input.images ?? []).forEach((img, idx) => {
+            appendImageToFormData(form, "files", img.localUri, idx);
+          });
+          return form;
+        };
         const res = await apiFetch<{ appeal: BackendAppealDto }>(baseUrl, "/appeals", {
           method: "POST",
-          formData: form,
+          formData: buildForm,
         });
         if (!res.ok) return res;
         return {
