@@ -921,14 +921,19 @@ export function createApiServices(
       },
 
       async getAppealDetail(appealId) {
-        const res = await apiFetch<{ items: BackendAppealDto[] }>(baseUrl, "/appeals/mine");
+        const [res, uid] = await Promise.all([
+          apiFetch<{ items: BackendAppealDto[] }>(baseUrl, "/appeals/mine"),
+          getStoredUserId(),
+        ]);
         if (!res.ok) return res;
         const found = res.data.items.find((a) => String(a.id) === appealId);
         if (!found) return apiError("NOT_FOUND", "Không tìm thấy kháng cáo.");
+        const appeal = mapAppeal(found);
+        if (!appeal.reporterId && uid) appeal.reporterId = uid;
         return {
           ok: true,
           data: {
-            appeal: mapAppeal(found),
+            appeal,
             session: { id: String(found.booking_id), bookingId: String(found.booking_id), version: "1", state: "in_progress" },
           },
         };

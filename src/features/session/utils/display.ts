@@ -8,13 +8,24 @@ export function stamp(instant: string, sameDay: string) {
   return date === localDate(Date.parse(sameDay)) ? clock : clock + " · " + shortDate(date);
 }
 
+export function isSessionOverdue(
+  s: Pick<SessionSummary, "canCheckIn" | "canCheckOut" | "checkOutClosesAt" | "serverNow">,
+  now = s.serverNow ? Date.parse(s.serverNow) : Date.now(),
+) {
+  return !s.canCheckIn && !s.canCheckOut && !!s.checkOutClosesAt && now > Date.parse(s.checkOutClosesAt);
+}
+
 export function sessionBadge(s: SessionSummary) {
   switch (s.myStatus ?? s.state) {
     case "cancelled": return { label: "Đã hủy", variant: "danger" } as const;
     case "absence_confirmed": return { label: s.absentMode === "learner" ? "Bạn vắng mặt" : "Gia sư vắng mặt", variant: "warning" } as const;
     case "ended_for_absence": return { label: "Đã báo vắng mặt", variant: "warning" } as const;
     case "completed": return { label: "Đã hoàn thành", variant: "success" } as const;
-    case "in_progress": return { label: "Đang diễn ra", variant: "primary" } as const;
-    default: return { label: "Đã xác nhận", variant: "success" } as const;
+    case "in_progress": return isSessionOverdue(s)
+      ? { label: "Đang xử lý", variant: "warning" } as const
+      : { label: "Đang diễn ra", variant: "primary" } as const;
+    default: return isSessionOverdue(s)
+      ? { label: "Đang xử lý", variant: "warning" } as const
+      : { label: "Đã xác nhận", variant: "success" } as const;
   }
 }

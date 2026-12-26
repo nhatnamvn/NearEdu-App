@@ -22,6 +22,10 @@ export function tutorBadge(s: SessionSummary) {
     default:
       if (s.canCheckOut) return { label: "Có thể check-out", variant: "warning" } as const;
       if (s.canCheckIn) return { label: "Có thể check-in", variant: "primary" } as const;
+      if (!s.canCheckIn && !s.canCheckOut && !!s.checkOutClosesAt &&
+        (s.serverNow ? Date.parse(s.serverNow) : Date.now()) > Date.parse(s.checkOutClosesAt)) {
+        return { label: "Đang xử lý", variant: "warning" } as const;
+      }
       if (participantRecord(s,"tutor")?.status === "checked_in") return { label: "Đã check-in", variant: "primary" } as const;
       if (s.myStatus === "in_progress") return { label: "Đang diễn ra", variant: "primary" } as const;
       return { label: "Đã xác nhận", variant: "success" } as const;

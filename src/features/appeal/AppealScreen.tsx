@@ -63,30 +63,41 @@ export default function AppealScreen({ id, absent, teaching, reviewId, back, his
     ? "missed_check_out" : "missed_check_in";
   const otherCheckedIn = !!data?.attendance.find(a => a.userId !== reporter?.userId)?.checkedInAt;
   const absenceReason: AppealType = teaching ? "learner_absent" : "tutor_absent";
+  const submittedNote = (reason: AppealType) => {
+    const found = data?.myAppeals?.find((a) => a.reason === reason);
+    if (!found) return undefined;
+    const statusLabel = found.status === "pending"
+      ? "Chờ xét duyệt"
+      : found.status === "approved"
+        ? "Được chấp thuận"
+        : "Bị từ chối";
+    return `Đã gửi kháng cáo · ${statusLabel}`;
+  };
   const allReasons: { reason: AppealType; enabled: boolean; note?: string }[] = [
     {
       reason: checkReason,
       enabled: technicalOptions.includes(checkReason),
-      note: !technicalOptions.includes(checkReason) ? "Chưa mở hoặc đã gửi" : undefined,
+      note: technicalOptions.includes(checkReason) ? undefined : (submittedNote(checkReason) ?? "Chưa mở hoặc đã hết hạn"),
     },
     {
       reason: "gps_error",
       enabled: technicalOptions.includes("gps_error"),
-      note: !technicalOptions.includes("gps_error") ? "Chưa mở hoặc đã gửi" : undefined,
+      note: technicalOptions.includes("gps_error") ? undefined : (submittedNote("gps_error") ?? "Chưa mở hoặc đã hết hạn"),
     },
     {
       reason: absenceReason,
       enabled: !!data?.canReportAbsence,
       note: data?.canReportAbsence ? undefined
-        : otherCheckedIn ? "Đối phương đã check-in"
-        : data?.reportAfter ? "Mở sau " + stamp(data.reportAfter, data.booking.startAt)
-        : "Chưa đủ điều kiện",
+        : submittedNote(absenceReason)
+        ?? (otherCheckedIn ? "Đối phương đã check-in"
+          : data?.reportAfter ? "Mở sau " + stamp(data.reportAfter, data.booking.startAt)
+          : "Chưa đủ điều kiện"),
     },
     ...(teaching ? [{
       reason: "incorrect_review" as const,
       enabled: !!data?.review?.canAppeal,
       note: data?.review?.canAppeal ? undefined
-        : data?.review ? "Đã gửi kháng cáo đánh giá" : "Chưa có đánh giá",
+        : submittedNote("incorrect_review") ?? (data?.review ? "Đã gửi kháng cáo đánh giá" : "Chưa có đánh giá"),
     }] : []),
   ];
   const enabledReasons = allReasons.filter(item => item.enabled).map(item => item.reason);

@@ -47,7 +47,7 @@ export function useSessionDetail(id: string, mode: "learner" | "tutor" = "learne
     if (!data || error || (data.myStatus !== "upcoming" && data.myStatus !== "in_progress")) return;
     const now = data.serverNow ? Date.parse(data.serverNow) : Date.now();
     const after = (instant?: string) => Date.parse(instant ?? "") + 1;
-    const openings = [data.submitDeadlineAt, data.checkInOpensAt, data.booking.startAt, data.checkOutOpensAt, data.booking.endAt];
+    const openings = [data.submitDeadlineAt, data.checkInOpensAt, data.booking.startAt, data.checkOutOpensAt, data.booking.endAt, data.checkOutClosesAt];
     const next = [after(data.freeCancellationUntil), after(data.reportAfter), ...openings.map(t => Date.parse(t ?? ""))]
       .filter(t => t > now);
     // Refresh server flags at the boundary, including changes from the other participant.
