@@ -12,6 +12,7 @@ export function failedList(previous: SessionPage | undefined, error: ServiceErro
 }
 
 export function tutorBadge(s: SessionSummary) {
+  if (s.rejected) return { label: "Đã từ chối", variant: "neutral" } as const;
   switch (s.myStatus ?? s.state) {
     case "completed": return { label: "Đã hoàn thành", variant: "success" } as const;
     case "cancelled": return { label: s.cancellation?.actorMode === "learner" ? "Học viên đã hủy" :

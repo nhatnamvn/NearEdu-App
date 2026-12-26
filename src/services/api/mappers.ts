@@ -357,7 +357,7 @@ export function intervalsForDate(
 export function mapBookingStatus(raw: string): BookingRequest["status"] {
   if (raw === "pending") return "pending";
   if (raw === "rejected") return "rejected";
-  if (raw === "cancelled_early") return "withdrawn";
+  if (raw === "withdrawn" || raw === "cancelled_early") return "withdrawn";
   return "accepted";
 }
 
@@ -393,7 +393,7 @@ export function mapSessionState(raw: string): SessionStatus {
   if (raw === "completed") return "completed";
   if (raw === "disputed_no_show") return "ended_for_absence";
   if (raw === "no_show") return "absence_confirmed";
-  if (raw.startsWith("cancelled") || raw === "cancel_requested") return "cancelled";
+  if (raw.startsWith("cancelled") || raw === "withdrawn") return "cancelled";
   return "confirmed";
 }
 
@@ -421,10 +421,31 @@ export function mapSessionSummary(
   const checkInOpensAt = shiftIsoMinutes(booking.startAt, -10);
   const checkOutOpensAt = booking.endAt;
   const checkOutClosesAt = shiftIsoMinutes(booking.endAt, 10);
-  const active = b.status === "confirmed";
+  const active = b.status === "confirmed" || b.status === "cancel_requested";
   const selfCheckedIn = Boolean(b.checked_in_at);
   const selfCheckedOut = Boolean(b.checked_out_at);
-  const openForSelf = active || (b.status === "completed" && !selfCheckedOut);
+  const openForSelf =
+    b.status !== "rejected" && b.status !== "withdrawn" && (active || (b.status === "completed" && !selfCheckedOut));
+  const freeCancellationUntil = shiftIsoMinutes(booking.startAt, -5 * 60);
+  const lateCancellation = nowIso > freeCancellationUntil;
+  const hasCancellation = b.status === "cancel_requested" || b.status.startsWith("cancelled");
+  const cancellation = hasCancellation && b.cancel_requested_by
+    ? {
+        id: String(b.id),
+        version: "1",
+        sessionId: String(b.id),
+        actorMode: b.cancel_requested_by,
+        late: b.status === "cancel_requested" || b.status.startsWith("cancelled_late"),
+        reason: b.cancel_reason || undefined,
+        requestedAt: b.created_at,
+        response: b.status === "cancelled_late_agreed"
+          ? ("forgiven" as const)
+          : b.status === "cancelled_late_denied"
+            ? ("not_forgiven" as const)
+            : undefined,
+        canRespond: b.status === "cancel_requested" && b.cancel_requested_by !== viewerMode,
+      }
+    : undefined;
   const selfId = viewerMode === "learner" ? String(b.learner.id) : String(b.tutor.user_id);
   const otherId = viewerMode === "learner" ? String(b.tutor.user_id) : String(b.learner.id);
   const myStatus: SessionDisplayStatus = selfCheckedOut
@@ -508,6 +529,11 @@ export function mapSessionSummary(
     ],
     attendance: [selfAttendance, otherAttendance],
     myStatus,
+    rejected: b.status === "rejected" || undefined,
+    rejectReason: b.status === "rejected" ? (b.reject_reason ?? undefined) : undefined,
+    cancellation,
+    freeCancellationUntil,
+    lateCancellation,
     myAppeals,
     serverNow: nowIso,
     checkInOpensAt,
@@ -535,16 +561,19 @@ export function mapLearnerLesson(b: BackendBookingDto): LearnerLesson {
   const base = mapBookingRequest(b);
   const summary = mapSessionSummary(b, "learner");
   const selfAtt = summary.attendance[0];
+  const isWithdrawn = b.status === "withdrawn" ||
+    (b.status === "cancelled_early" && (b.cancel_reason ?? "").startsWith("Học viên rút yêu cầu"));
   return {
     ...base,
     tutor: { displayName: b.tutor.full_name, verified: b.tutor.is_verified },
     subjectName: b.subject,
-    session: b.status === "pending" || b.status === "rejected"
+    session: b.status === "pending" || b.status === "rejected" || isWithdrawn
       ? undefined
       : {
           id: summary.id,
           state: summary.state,
           myStatus: summary.myStatus,
+          cancelledBy: summary.cancellation?.actorMode,
           closedAt: summary.closedAt,
           absentMode: summary.absentMode,
           checkInOpensAt: summary.checkInOpensAt,

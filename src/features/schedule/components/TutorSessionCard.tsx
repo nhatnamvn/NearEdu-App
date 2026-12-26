@@ -1,10 +1,11 @@
+import Ionicons from "@expo/vector-icons/Ionicons";
 import { useColors } from "@/shared/theme/ThemeProvider";
 import { Text, View } from "react-native";
 import { Avatar, Badge, Button, Card } from "@/shared/components";
 import type { SessionSummary } from "@/types/domain";
 import { participantRecord, personalCompletion } from "@/features/session/utils/attendance";
 import { stamp } from "@/features/session/utils/display";
-import { reasonLabels } from "@/features/appeal/reasons";
+import { appealStatus, reasonLabels } from "@/features/appeal/reasons";
 import { tutorBadge } from "../utils/tutorSchedule";
 import { LessonFacts, useScheduleStyles } from "./ScheduleCard";
 
@@ -16,8 +17,6 @@ interface Props {
   message: (learnerId: string) => void;
   viewReview: (sessionId: string, reviewId: string) => void;
 }
-
-const decisions = { pending:"Đang chờ xử lý", approved:"Đã duyệt", rejected:"Đã từ chối" };
 
 export function TutorSessionCard({session, now, history, detail, message, viewReview}: Props) {
   const s = useScheduleStyles();
@@ -38,6 +37,7 @@ export function TutorSessionCard({session, now, history, detail, message, viewRe
     </View>
     <View style={s.details}>
       <LessonFacts row={session.booking} now={now} />
+      {!!session.rejectReason && <Text style={s.caption}>Lý do từ chối: {session.rejectReason}</Text>}
       {!!cancellation?.reason && <Text style={s.caption}>Lý do: {cancellation.reason}</Text>}
       {cancellation?.response && <Text style={s.caption}>{cancellation.response === "forgiven" ?
         "Đã đồng ý thông cảm" : "Không đồng ý thông cảm"}</Text>}
@@ -48,18 +48,27 @@ export function TutorSessionCard({session, now, history, detail, message, viewRe
       </Text>}
       {done && session.state !== "completed" && <Text style={s.caption}>Chờ học viên hoàn tất.</Text>}
       {cancellation?.canRespond && <Text style={s.hint}>Chờ bạn phản hồi trong chi tiết buổi dạy.</Text>}
-      {session.myAppeals?.map(a => <Text key={a.id} style={s.caption}>{reasonLabels[a.reason]} · {decisions[a.status]}</Text>)}
+      {session.myAppeals?.map(a => {
+        const tone = a.status === "approved" ? colors.successDark : a.status === "rejected" ? colors.errorDark : colors.warningDark;
+        return <View key={a.id} style={s.info}>
+          <Ionicons name="flag-outline" size={16} color={tone} />
+          <Text style={[s.text, { color: tone, fontWeight: "600" }]}>
+            Đã gửi kháng cáo ({reasonLabels[a.reason]}) · {appealStatus[a.status]}
+          </Text>
+        </View>;
+      })}
       {session.state === "completed" && (review ? <>
         <Text style={s.price}>Đánh giá: {review.stars}/5 ★</Text>
         {!!review.comment && <Text style={s.caption}>{review.comment}</Text>}
-        <Button variant="ghost" title="Xem đánh giá" onPress={() => viewReview(session.id, review.id)} />
       </> : <Text style={s.caption}>Chưa có đánh giá</Text>)}
     </View>
     <View style={s.actions}>
       {!history && <Button variant="outline" style={s.action} labelStyle={s.buttonText} title="Nhắn tin"
         onPress={() => message(session.booking.learnerId)} />}
-      <Button variant={history ? "ghost" : "primary"} style={s.action} labelStyle={s.buttonText}
-        title="Xem chi tiết" onPress={() => detail(session.id)} />
+      {session.state === "completed" && !!review && <Button variant="outline" style={s.action} labelStyle={s.buttonText}
+        title="Xem đánh giá" onPress={() => viewReview(session.id, review.id)} />}
+      {!session.rejected && <Button variant={history ? "ghost" : "primary"} style={s.action} labelStyle={s.buttonText}
+        title="Xem chi tiết" onPress={() => detail(session.id)} />}
     </View>
   </Card>;
 }

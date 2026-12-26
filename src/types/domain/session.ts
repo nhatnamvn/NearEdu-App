@@ -60,6 +60,8 @@ export interface SessionSummary extends LearningSession {
   attendance: readonly AttendanceRecord[];
   /** Per-viewer projection, independent of the authoritative state and the other participant. */
   myStatus?: SessionDisplayStatus;
+  rejected?: boolean;
+  rejectReason?: string;
   cancellation?: CancellationRequest;
   reviewEligibility?: ReviewEligibility;
   canCancel?: boolean;
