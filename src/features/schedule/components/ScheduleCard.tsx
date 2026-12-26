@@ -81,6 +81,7 @@ export function ScheduleCard({ row, tab, now, navigation, withdraw, review }: Pr
     <View style={s.details}>
       <LessonFacts row={row} now={now} showNote={tab === "pending"} />
       {!!badge.hint && <Text style={s.hint}>{badge.hint}</Text>}
+      {!!session?.cancellationReason && <Info icon="chatbox-ellipses-outline" text={"Lý do hủy: " + session.cancellationReason} />}
       {session?.myAppeals?.length ? session.myAppeals.map(a => (
         <Info key={a.id} icon="flag-outline"
           text={`Đã gửi kháng cáo (${reasonLabels[a.reason]}) · ${appealStatus[a.status]}`} />

@@ -42,6 +42,7 @@ import {
   type BackendAppealDto,
   type BackendBookingDto,
   type BackendMeDto,
+  type BackendNotificationDto,
   type BackendTutorDto,
 } from "./mappers";
 import { clearSessionTokens, getStoredUserId, saveSessionTokens } from "./tokenStore";
@@ -1139,17 +1140,7 @@ export function createApiServices(
     notification: {
       async listNotifications(params) {
         const res = await apiFetch<{
-          items: {
-            id: number;
-            notif_type: string;
-            title: string;
-            body: string;
-            booking_id?: number | null;
-            review_id?: number | null;
-            appeal_id?: number | null;
-            is_read: boolean;
-            created_at: string;
-          }[];
+          items: BackendNotificationDto[];
         }>(baseUrl, `/notifications?role=${params.mode}`);
         if (!res.ok) return res;
         const uid = (await getStoredUserId()) ?? "";
@@ -1167,25 +1158,14 @@ export function createApiServices(
       },
 
       async markRead(input) {
-        const res = await apiFetch(baseUrl, `/notifications/${encodeURIComponent(input.notificationId)}/read`, {
-          method: "POST",
-        });
+        const res = await apiFetch<BackendNotificationDto>(
+          baseUrl,
+          `/notifications/${encodeURIComponent(input.notificationId)}/read`,
+          { method: "POST" },
+        );
         if (!res.ok) return res;
         const uid = (await getStoredUserId()) ?? "";
-        return {
-          ok: true,
-          data: {
-            id: input.notificationId,
-            version: "1",
-            recipientId: uid,
-            mode: input.mode,
-            kind: "booking",
-            target: { bookingId: "" },
-            createdAt: new Date().toISOString(),
-            readStatus: "read",
-            readAt: new Date().toISOString(),
-          },
-        };
+        return { ok: true, data: mapNotification(uid, input.mode, res.data) };
       },
 
       async markAllRead(input) {

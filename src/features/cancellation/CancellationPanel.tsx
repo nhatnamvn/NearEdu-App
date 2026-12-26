@@ -44,8 +44,8 @@ function CancelDialog({ data, refresh, history, disabled, teaching, close }: Pro
     <LessonContext data={data} teaching={teaching} />
     {!data.canCancel ? <Text style={s.error}>Buổi học không còn được phép hủy.</Text> : late ? <>
       <View style={s.warning}>
-        <Text style={s.warnTitle}><Ionicons name="warning" size={16} /> Còn khoảng {minutes} phút · {score === undefined ? "Hủy sát giờ" : "Uy tín " + score + "/5"}</Text>
-        <Text style={s.warn}>Buổi học bắt đầu trong vòng 5 giờ tới. Bạn sẽ bị trừ 0,5 điểm uy tín nếu {other} thông cảm hoặc 1 điểm nếu không thông cảm.</Text>
+        <Text style={s.warnTitle}><Ionicons name="warning" size={16} /> {minutes > 0 ? `Còn khoảng ${minutes} phút` : "Đã tới giờ học"} · {score === undefined ? "Hủy sát giờ" : "Uy tín " + score + "/5"}</Text>
+        <Text style={s.warn}>Hủy sát giờ (dưới 5 giờ trước khi học). Bạn sẽ bị trừ 0,5 điểm uy tín nếu {other} đồng ý thông cảm, hoặc 1 điểm nếu không đồng ý.</Text>
       </View>
       <View style={s.options}>
         {["Ốm đột xuất", "Việc gia đình gấp", "Trùng lịch thi"].map(value =>

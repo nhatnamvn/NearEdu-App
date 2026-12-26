@@ -189,6 +189,7 @@ export interface BackendBookingDto {
   reject_reason?: string | null;
   cancel_requested_by?: ActiveMode | null;
   cancel_reason?: string | null;
+  cancel_requested_at?: string | null;
   calendar_saved: boolean;
   checked_in_at?: string | null;
   checked_out_at?: string | null;
@@ -393,7 +394,7 @@ export function mapSessionState(raw: string): SessionStatus {
   if (raw === "completed") return "completed";
   if (raw === "disputed_no_show") return "ended_for_absence";
   if (raw === "no_show") return "absence_confirmed";
-  if (raw.startsWith("cancelled") || raw === "withdrawn") return "cancelled";
+  if (raw.startsWith("cancelled") || raw === "cancel_requested" || raw === "withdrawn") return "cancelled";
   return "confirmed";
 }
 
@@ -421,7 +422,7 @@ export function mapSessionSummary(
   const checkInOpensAt = shiftIsoMinutes(booking.startAt, -10);
   const checkOutOpensAt = booking.endAt;
   const checkOutClosesAt = shiftIsoMinutes(booking.endAt, 10);
-  const active = b.status === "confirmed" || b.status === "cancel_requested";
+  const active = b.status === "confirmed";
   const selfCheckedIn = Boolean(b.checked_in_at);
   const selfCheckedOut = Boolean(b.checked_out_at);
   const openForSelf =
@@ -437,7 +438,7 @@ export function mapSessionSummary(
         actorMode: b.cancel_requested_by,
         late: b.status === "cancel_requested" || b.status.startsWith("cancelled_late"),
         reason: b.cancel_reason || undefined,
-        requestedAt: b.created_at,
+        requestedAt: b.cancel_requested_at ?? b.created_at,
         response: b.status === "cancelled_late_agreed"
           ? ("forgiven" as const)
           : b.status === "cancelled_late_denied"
@@ -574,6 +575,8 @@ export function mapLearnerLesson(b: BackendBookingDto): LearnerLesson {
           state: summary.state,
           myStatus: summary.myStatus,
           cancelledBy: summary.cancellation?.actorMode,
+          cancellationCanRespond: summary.cancellation?.canRespond,
+          cancellationReason: summary.cancellation?.reason,
           closedAt: summary.closedAt,
           absentMode: summary.absentMode,
           checkInOpensAt: summary.checkInOpensAt,
@@ -730,20 +733,29 @@ export function mapMessage(conversationId: string, m: {
   };
 }
 
+export interface BackendNotificationDto {
+  id: number;
+  notif_type: string;
+  title: string;
+  body: string;
+  booking_id?: number | null;
+  review_id?: number | null;
+  appeal_id?: number | null;
+  action_status?: string | null;
+  action_result_text?: string | null;
+  booking_subject?: string | null;
+  booking_start_at?: string | null;
+  booking_status?: string | null;
+  cancel_requested_by?: ActiveMode | null;
+  cancel_reason?: string | null;
+  is_read: boolean;
+  created_at: string;
+}
+
 export function mapNotification(
   userId: string,
   mode: ActiveMode,
-  n: {
-    id: number;
-    notif_type: string;
-    title: string;
-    body: string;
-    booking_id?: number | null;
-    review_id?: number | null;
-    appeal_id?: number | null;
-    is_read: boolean;
-    created_at: string;
-  },
+  n: BackendNotificationDto,
 ): AppNotification {
   const base = {
     id: String(n.id),
@@ -753,21 +765,101 @@ export function mapNotification(
     createdAt: n.created_at,
     title: n.title,
     body: n.body,
+    ...(n.booking_subject ? { summary: n.booking_subject } : {}),
+    ...(n.booking_start_at ? { startsAt: n.booking_start_at } : {}),
     ...(n.is_read ? { readStatus: "read" as const, readAt: n.created_at } : { readStatus: "unread" as const }),
   };
-  if (n.appeal_id) return { ...base, kind: "appeal", target: { appealId: String(n.appeal_id) } };
+  if (n.appeal_id) {
+    return {
+      ...base,
+      kind: "appeal",
+      target: { appealId: String(n.appeal_id) },
+      ...(n.booking_id ? { destination: { sessionId: String(n.booking_id) } } : {}),
+    };
+  }
   if (n.review_id && n.booking_id) {
-    return { ...base, kind: "review", target: { reviewId: String(n.review_id), sessionId: String(n.booking_id) } };
+    return {
+      ...base,
+      kind: "review",
+      target: { reviewId: String(n.review_id), sessionId: String(n.booking_id) },
+      destination: { sessionId: String(n.booking_id) },
+    };
   }
   if (n.notif_type === "verification_resolved") {
-    return { ...base, kind: "verification", target: { verificationId: String(n.id) } };
+    return {
+      ...base,
+      kind: "verification",
+      target: { verificationId: String(n.id) },
+      ...(mode === "tutor" ? { destination: "profile" as const } : {}),
+    };
   }
   if (n.notif_type === "cancel_request" && n.booking_id) {
+    const canRespond =
+      n.action_status === "pending" && (!n.booking_status || n.booking_status === "cancel_requested");
+    const response =
+      n.action_status === "accepted" || n.booking_status === "cancelled_late_agreed"
+        ? ("forgiven" as const)
+        : n.action_status === "denied" || n.booking_status === "cancelled_late_denied"
+          ? ("not_forgiven" as const)
+          : undefined;
     return {
       ...base,
       kind: "cancellation",
       target: { cancellationId: String(n.booking_id), sessionId: String(n.booking_id) },
+      destination: { sessionId: String(n.booking_id) },
+      event: "cancelled",
+      cancellation: {
+        id: String(n.booking_id),
+        version: "1",
+        sessionId: String(n.booking_id),
+        actorMode: n.cancel_requested_by ?? (mode === "learner" ? "tutor" : "learner"),
+        late: true,
+        reason: n.cancel_reason ?? undefined,
+        requestedAt: n.created_at,
+        canRespond,
+        response,
+      },
     };
   }
-  return { ...base, kind: "booking", target: { bookingId: String(n.booking_id ?? n.id) } };
+  if (n.notif_type === "cancel_resolved" && n.booking_id) {
+    return {
+      ...base,
+      kind: "session",
+      target: { sessionId: String(n.booking_id) },
+      destination: { sessionId: String(n.booking_id) },
+      event: "cancelled",
+    };
+  }
+  if (n.notif_type === "booking_accepted" && n.booking_id) {
+    return {
+      ...base,
+      kind: "session",
+      target: { sessionId: String(n.booking_id) },
+      destination: { sessionId: String(n.booking_id) },
+      event: "accepted",
+    };
+  }
+  if (n.notif_type === "booking_rejected") {
+    return {
+      ...base,
+      kind: "booking",
+      target: { bookingId: String(n.booking_id ?? n.id) },
+      destination: "history",
+      event: "rejected",
+    };
+  }
+  if (n.notif_type === "booking_new") {
+    return {
+      ...base,
+      kind: "booking",
+      target: { bookingId: String(n.booking_id ?? n.id) },
+      destination: mode === "tutor" ? "requests" : "result",
+    };
+  }
+  return {
+    ...base,
+    kind: "booking",
+    target: { bookingId: String(n.booking_id ?? n.id) },
+    ...(n.booking_id ? { destination: { sessionId: String(n.booking_id) } } : {}),
+  };
 }

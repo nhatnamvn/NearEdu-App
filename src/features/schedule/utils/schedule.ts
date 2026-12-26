@@ -26,8 +26,14 @@ export function status(row: LearnerLesson, now: number) {
       return { label: "Hoàn thành", variant: "success",
         hint: s.state !== "completed" ? "Bạn đã check-out. Chờ gia sư hoàn tất." : undefined } as const;
     case "cancelled":
-      return { label: s.cancelledBy === "learner" ? "Đã hủy bởi bạn" :
-        s.cancelledBy === "tutor" ? "Gia sư đã hủy" : "Đã hủy", variant: "danger" } as const;
+      return {
+        label: s.cancelledBy === "learner" ? "Đã hủy bởi bạn" :
+          s.cancelledBy === "tutor" ? "Gia sư đã hủy" : "Đã hủy",
+        variant: "danger",
+        hint: s.cancellationCanRespond
+          ? "Xin hủy sát giờ · Chờ bạn phản hồi thông cảm (-0,5 hoặc -1 uy tín) trong Xem chi tiết."
+          : undefined,
+      } as const;
     case "ended_for_absence":
     case "absence_confirmed":
       return { label: s.state === "ended_for_absence" ? "Đã báo vắng mặt" :

@@ -16,6 +16,8 @@ export interface LearnerLesson extends BookingRequest {
     "canCheckIn" | "canCheckOut" | "canAppeal" | "reviewEligibility"> & {
     attendance: AttendanceRecord;
     cancelledBy?: "learner" | "tutor";
+    cancellationCanRespond?: boolean;
+    cancellationReason?: string;
     stars?: ReviewStars;
     appealStatus?: AppealStatus;
   };
