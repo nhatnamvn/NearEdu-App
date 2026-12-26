@@ -74,9 +74,14 @@ function Detail({ data, refresh, complete, disabled }: {
       device={model.location && "point" in model.location ? model.location.point : undefined} />
     <AttendancePanel data={data} model={model} teaching disabled={disabled} />
     {data.reportAfter && !data.canReportAbsence && <Text style={s.reason}>
-      Nếu học viên chưa check-in, bạn có thể gửi kháng cáo sau {stamp(data.reportAfter, data.booking.startAt)}.
+      Gặp Lỗi Check-in/out hoặc Lỗi GPS? Bạn có thể gửi kháng cáo bên dưới. Mục Học viên vắng mặt mở sau {stamp(data.reportAfter, data.booking.startAt)}.
     </Text>}
-    {(data.canReportAbsence || data.canAppeal) && <Button disabled={disabled} variant="outline" title="Gửi kháng cáo" onPress={() => appeal()} />}
+    {(data.canReportAbsence || data.canAppeal) && <>
+      {(!data.reportAfter || data.canReportAbsence) && <Text style={s.reason}>
+        Kháng cáo hỗ trợ: Lỗi Check-in/out, Lỗi GPS{data.canReportAbsence ? " hoặc báo Học viên vắng mặt" : ""}.
+      </Text>}
+      <Button disabled={disabled} variant="outline" title="Gửi kháng cáo" onPress={() => appeal()} />
+    </>}
     {data.submitDeadlineAt && data.serverNow && data.submitDeadlineAt <= data.serverNow &&
       <Text style={s.reason}>Đã hết hạn kháng cáo điểm danh.</Text>}
     {!data.cancellation && cancellation}

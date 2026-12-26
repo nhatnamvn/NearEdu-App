@@ -6,7 +6,7 @@ import Ionicons from "@expo/vector-icons/Ionicons";
 import { useRouter } from "expo-router";
 import { useState } from "react";
 import { Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
-import { Button, Card, EmptyState, ErrorState, IconButton, NoConnection, ScreenContainer, Skeleton } from "@/shared/components";
+import { Button, Card, EmptyState, ErrorState, Header, NoConnection, ScreenContainer, Skeleton } from "@/shared/components";
 import { radius, spacing, typography } from "@/shared/theme";
 import { NeedSheet } from "../components/NeedSheet";
 import { TutorCard } from "../components/TutorCard";
@@ -23,14 +23,14 @@ export default function RecommendationsScreen() {
   const [editing, edit] = useState(false);
   const back = () => router.canGoBack() ? router.back() : router.replace("/learner");
   const rows = items?.filter(row => row.tutor?.tutorId === row.tutorId);
-  return <ScreenContainer padding={0}>
-    <View style={s.header}>
-      <IconButton accessibilityLabel="Quay lại" onPress={back}
-        icon={<Ionicons name="arrow-back" size={spacing.lg} color={colors.text} />} />
-      <Text accessibilityRole="header" style={s.title}>Kết quả gợi ý AI</Text>
-      <Ionicons name="sparkles" size={18} color={colors.warning} />
-      <View style={s.badge}><Text style={s.badgeLabel}>AI Match</Text></View>
-    </View>
+  return <>
+    <Header mode="learner" title="Kết quả gợi ý AI" onBack={back} style={s.header} actions={
+      <View style={s.badgeWrap}>
+        <Ionicons name="sparkles" size={18} color={colors.warning} />
+        <View style={s.badge}><Text style={s.badgeLabel}>AI Match</Text></View>
+      </View>
+    } />
+    <ScreenContainer padding={0} edges={["bottom", "left", "right"]}>
     <ScrollView contentContainerStyle={s.body}>
       {!request ? <Button title="Quay lại Khám phá" onPress={back} /> : <>
         <View style={s.request}>
@@ -61,14 +61,14 @@ export default function RecommendationsScreen() {
         }} />}
       </>}
     </ScrollView>
-  </ScreenContainer>;
+  </ScreenContainer>
+  </>;
 }
 
 const useStyles = makeStyles(colors => StyleSheet.create({
-  header: { flexDirection: "row", gap: spacing.sm, paddingHorizontal: spacing.md, paddingVertical: spacing.xs, alignItems: "center",
-    minHeight: spacing.xxl + spacing.sm, backgroundColor: colors.surface, borderBottomColor: colors.border, borderBottomWidth: 1 },
-  title: { color: colors.navy, fontSize: typography.fontSize.lg, fontWeight: "700", flexShrink: 1 },
-  badge: { marginLeft: "auto", backgroundColor: colors.aiAction, paddingVertical: spacing.xs,
+  header: { paddingHorizontal: spacing.sm, minHeight: 56, borderBottomColor: colors.border, borderBottomWidth: 1 },
+  badgeWrap: { flexDirection: "row", alignItems: "center", gap: spacing.xs },
+  badge: { backgroundColor: colors.aiAction, paddingVertical: spacing.xs,
     paddingHorizontal: spacing.smPlus, borderRadius: radius.full },
   badgeLabel: { fontSize: typography.fontSize.xs, color: colors.white, fontWeight: "700" },
   body: { padding: spacing.md, gap: spacing.md, paddingBottom: spacing.lg },

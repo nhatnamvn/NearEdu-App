@@ -383,15 +383,16 @@ export function mapSessionSummary(
   const checkOutOpensAt = booking.endAt;
   const checkOutClosesAt = shiftIsoMinutes(booking.endAt, 10);
   const active = b.status === "confirmed";
-  const selfId = viewerMode === "learner" ? String(b.learner.id) : String(b.tutor.user_id);
-  const otherId = viewerMode === "learner" ? String(b.tutor.user_id) : String(b.learner.id);
   const selfCheckedIn = Boolean(b.checked_in_at);
   const selfCheckedOut = Boolean(b.checked_out_at);
-  const myStatus: SessionDisplayStatus = active && selfCheckedOut
+  const openForSelf = active || (b.status === "completed" && !selfCheckedOut);
+  const selfId = viewerMode === "learner" ? String(b.learner.id) : String(b.tutor.user_id);
+  const otherId = viewerMode === "learner" ? String(b.tutor.user_id) : String(b.learner.id);
+  const myStatus: SessionDisplayStatus = selfCheckedOut
     ? "completed"
-    : active && nowIso >= booking.startAt
+    : openForSelf && nowIso >= booking.startAt
       ? "in_progress"
-      : state === "confirmed"
+      : openForSelf || state === "confirmed"
         ? "upcoming"
         : state;
 
@@ -413,12 +414,13 @@ export function mapSessionSummary(
   const waitingBase = b.checked_in_at && b.checked_in_at > booking.startAt
     ? b.checked_in_at
     : booking.startAt;
-  const reportAfter = active && selfCheckedIn && !selfCheckedOut
+  const reportAfter = openForSelf && selfCheckedIn && !selfCheckedOut
     ? shiftIsoMinutes(waitingBase, 10)
     : undefined;
   const canReportAbsence = Boolean(reportAfter && nowIso >= reportAfter);
+  const submitDeadlineAt = shiftIsoMinutes(booking.endAt, 24 * 60);
   const appealReasons: AppealType[] = [];
-  if (active && !selfCheckedOut && nowIso >= (selfCheckedIn ? checkOutOpensAt : checkInOpensAt)) {
+  if (openForSelf && !selfCheckedOut && nowIso >= checkInOpensAt && nowIso <= submitDeadlineAt) {
     appealReasons.push(selfCheckedIn ? "missed_check_out" : "missed_check_in", "gps_error");
   }
 
@@ -426,7 +428,7 @@ export function mapSessionSummary(
     id: String(b.id),
     bookingId: String(b.id),
     version: "1",
-    state: active && nowIso >= booking.startAt ? "in_progress" : state,
+    state: openForSelf && nowIso >= booking.startAt ? "in_progress" : state,
     subjectName: b.subject,
     booking: {
       learnerId: booking.learnerId,
@@ -453,10 +455,12 @@ export function mapSessionSummary(
     reportAfter,
     appealReasons,
     canAppeal: appealReasons.length > 0,
+    submitDeadlineAt,
     canReportAbsence,
+    calendarSaved: b.calendar_saved,
     canCancel: active && !selfCheckedIn,
-    canCheckIn: active && !selfCheckedIn && nowIso >= checkInOpensAt,
-    canCheckOut: active && selfCheckedIn && !selfCheckedOut && nowIso >= checkOutOpensAt && nowIso <= checkOutClosesAt,
+    canCheckIn: openForSelf && !selfCheckedIn && nowIso >= checkInOpensAt,
+    canCheckOut: openForSelf && selfCheckedIn && !selfCheckedOut && nowIso >= checkOutOpensAt && nowIso <= checkOutClosesAt,
     reviewEligibility: viewerMode === "learner"
       ? b.is_reviewed
         ? { isReviewed: true, canReview: false }

@@ -67,10 +67,15 @@ function Detail({ data, navigation, refresh, disabled }: {
     {personalCompletion(data, "learner") && <Button title="Xem kết quả buổi học" onPress={navigation.complete} />}
     <ReviewAction data={data} refresh={refresh} />
     {data.reportAfter && !data.canReportAbsence && <Text style={s.reply}>
-      Nếu gia sư chưa check-in, bạn có thể gửi kháng cáo sau {stamp(data.reportAfter, data.booking.startAt)}.
+      Gặp Lỗi Check-in/out hoặc Lỗi GPS? Bạn có thể gửi kháng cáo bên dưới. Mục Gia sư vắng mặt mở sau {stamp(data.reportAfter, data.booking.startAt)}.
     </Text>}
-    {(data.canReportAbsence || data.canAppeal) && <Button variant="outline" disabled={disabled} title="Gửi kháng cáo"
-      onPress={() => navigation.appeal(false)} />}
+    {(data.canReportAbsence || data.canAppeal) && <>
+      {(!data.reportAfter || data.canReportAbsence) && <Text style={s.reply}>
+        Kháng cáo hỗ trợ: Lỗi Check-in/out, Lỗi GPS{data.canReportAbsence ? " hoặc báo Gia sư vắng mặt" : ""}.
+      </Text>}
+      <Button variant="outline" disabled={disabled} title="Gửi kháng cáo"
+        onPress={() => navigation.appeal(false)} />
+    </>}
     {data.myAppeals?.map(a => <Card key={a.id} style={s.case}>
       <Text style={s.subject}>{reasonLabels[a.reason]}</Text>
       <View style={s.badge}><Badge variant={a.status === "pending" ? "warning" : a.status === "approved" ? "success" : "danger"}

@@ -750,6 +750,15 @@ export function createApiServices(
           },
         };
       },
+
+      async markCalendarSaved(sessionId) {
+        const res = await apiFetch(baseUrl, `/bookings/${encodeURIComponent(sessionId)}/calendar`, {
+          method: "POST",
+          body: {},
+        });
+        if (!res.ok) return res;
+        return { ok: true, data: undefined };
+      },
     },
 
     attendance: {

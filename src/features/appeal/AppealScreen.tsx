@@ -134,8 +134,8 @@ export default function AppealScreen({ id, absent, teaching, reviewId, back, his
     }, isAbsence ? "Đã tiếp nhận báo vắng · Chờ xét duyệt" : "Đã gửi kháng cáo · Chờ xét duyệt", isAbsence ? history : back);
   }
   return <KeyboardAvoidingView style={[s.flex, { maxHeight: visibleHeight }]} behavior={Platform.OS === "ios" ? "padding" : undefined}>
-    <ScreenContainer padding={0} edges={teaching ? ["bottom","left","right"] : undefined}>
     <Header mode={mode} title={title} onBack={() => leave()} style={s.header} />
+    <ScreenContainer padding={0} edges={["bottom","left","right"]}>
     {!data ? loading ? <Loading /> : <ErrorState variant="fullscreen" title="Không thể mở buổi học"
       description={loadError?.message} onRetry={loadError?.retryable ? refresh : undefined} /> :
       <>
