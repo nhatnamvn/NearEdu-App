@@ -8,6 +8,7 @@ import { Button, Card, useToast } from "@/shared/components";
 import { spacing, typography } from "@/shared/theme";
 import type { SessionSummary } from "@/types/domain";
 import { requestId } from "@/features/auth/utils/validation";
+import { useServices } from "@/features/auth/providers/AuthProvider";
 import { calendarKey, eventDetails, recoverEvent, saveOnce } from "../utils/calendar";
 
 async function writeEvent(key:string, data: SessionSummary, mode: "learner" | "tutor") {
@@ -109,23 +110,27 @@ export function SessionCalendar({ data, mode = "learner" }: { data: SessionSumma
 }
 
 function CalendarAction({data,mode,storageKey:key}: { data: SessionSummary; mode: "learner" | "tutor"; storageKey: string }) {
+  const { session } = useServices();
   const s = useStyles();
   const colors = useColors();
   const saving = useRef(false);
   const mounted = useRef(false);
-  const [saved, setSaved] = useState(false);
+  const [saved, setSaved] = useState(!!data.calendarSaved);
   const [loading, setLoading] = useState(true);
   const [message, setMessage] = useState("");
   const [blocked, setBlocked] = useState(false);
   const { showToast } = useToast();
   useEffect(() => {
+    if (data.calendarSaved) setSaved(true);
+  }, [data.calendarSaved]);
+  useEffect(() => {
     let active = true;
     mounted.current = true;
-    SecureStore.getItemAsync(key).then(id => { if (active) setSaved(!!id); })
-      .catch(() => { if (active) setMessage("Không đọc được trạng thái lịch trên máy."); })
+    SecureStore.getItemAsync(key).then(id => { if (active) setSaved(!!id || !!data.calendarSaved); })
+      .catch(() => { if (active && !data.calendarSaved) setMessage("Không đọc được trạng thái lịch trên máy."); })
       .finally(() => { if (active) setLoading(false); });
     return () => { active = false; mounted.current = false; };
-  }, [key]);
+  }, [key, data.calendarSaved]);
 
   async function save() {
     if (loading || saved || saving.current) return;
@@ -156,6 +161,7 @@ function CalendarAction({data,mode,storageKey:key}: { data: SessionSummary; mode
         async id => {
           await SecureStore.setItemAsync(key,id);
           await SecureStore.deleteItemAsync(key+".pending").catch(()=>undefined);
+          await session.markCalendarSaved?.(data.id).catch(()=>undefined);
         });
       if (!mounted.current) return;
       setSaved(true);

@@ -12,7 +12,8 @@ export interface LearnerLesson extends BookingRequest {
   tutor: { displayName: string; verified: boolean; avatarUrl?: string };
   subjectName: string;
   session?: Pick<SessionSummary, "id" | "state" | "myStatus" | "closedAt" | "absentMode" |
-    "checkInOpensAt" | "checkOutOpensAt" | "canCheckIn" | "canCheckOut" | "canAppeal" | "reviewEligibility"> & {
+    "checkInOpensAt" | "checkOutOpensAt" | "checkOutClosesAt" | "serverNow" | "myAppeals" |
+    "canCheckIn" | "canCheckOut" | "canAppeal" | "reviewEligibility"> & {
     attendance: AttendanceRecord;
     cancelledBy?: "learner" | "tutor";
     stars?: ReviewStars;

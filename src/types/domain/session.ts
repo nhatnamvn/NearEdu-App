@@ -63,6 +63,7 @@ export interface SessionSummary extends LearningSession {
   cancellation?: CancellationRequest;
   reviewEligibility?: ReviewEligibility;
   canCancel?: boolean;
+  calendarSaved?: boolean;
   serverNow?: ISODateTime;
   lateCancellation?: boolean;
   freeCancellationUntil?: ISODateTime;

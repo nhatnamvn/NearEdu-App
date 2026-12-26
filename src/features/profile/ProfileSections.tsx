@@ -43,7 +43,7 @@ export function ProfileMenu({ tutor }: { tutor?: boolean }) {
       <Pressable accessibilityRole="button" onPress={() => router.push("/tutor-setup?section=verification")}
         style={({ pressed }) => [s.menuRow, s.line, pressed && s.pressed]}>
         <Ionicons name="id-card-outline" size={20} color={colors.navy} />
-        <Text style={s.item}>Minh chứng sinh viên / Bằng cấp</Text>
+        <Text style={s.item}>Minh chứng</Text>
         <Ionicons name="chevron-forward" size={18} color={colors.textSecondary} />
       </Pressable>
     </>}

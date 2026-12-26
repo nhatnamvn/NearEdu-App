@@ -36,6 +36,15 @@ export function status(row: LearnerLesson, now: number) {
       if (s.canCheckOut) return { label: "Chờ hoàn tất", variant: "warning", hint: "Đã check-in. Đến giờ check-out." } as const;
       if (s.canCheckIn) return { label: "Có thể check-in", variant: "primary",
         hint: Date.parse(row.endAt) <= now ? "Đã qua giờ dự kiến. Bạn chưa check-in." : "Bạn chưa check-in." } as const;
+      if (s.checkOutClosesAt && (s.serverNow ? Date.parse(s.serverNow) : now) > Date.parse(s.checkOutClosesAt)) {
+        return {
+          label: "Đang xử lý",
+          variant: "warning",
+          hint: s.attendance.status === "checked_in"
+            ? "Đã check-in nhưng quá hạn check-out."
+            : "Đã qua giờ học nhưng chưa điểm danh.",
+        } as const;
+      }
       if (s.myStatus === "in_progress") return { label: "Đang diễn ra", variant: "primary",
         hint: s.attendance.status === "checked_in" ? "Bạn đã check-in." : undefined } as const;
       return { label: "Đã xác nhận", variant: "success" } as const;

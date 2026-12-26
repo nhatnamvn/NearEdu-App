@@ -14,6 +14,7 @@ import type {
   LearnerProfile,
   Message,
   ReputationSummary,
+  Review,
   SessionDisplayStatus,
   SessionStatus,
   SessionSummary,
@@ -193,6 +194,28 @@ export interface BackendBookingDto {
   checked_out_at?: string | null;
   is_reviewed: boolean;
   can_review: boolean;
+  review?: {
+    id: number;
+    booking_id: number;
+    learner_id: number;
+    tutor_profile_id: number;
+    rating: number;
+    chips?: string[];
+    comment: string;
+    can_appeal: boolean;
+    created_at: string;
+  } | null;
+  my_appeals?: {
+    id: number;
+    appeal_type: string;
+    reporter_id?: number;
+    reporter_role?: ActiveMode;
+    review_id?: number | null;
+    reason: string;
+    status: "pending" | "approved" | "rejected";
+    admin_note?: string | null;
+    created_at: string;
+  }[];
   learner: { id: number; full_name: string; reputation_display: string };
   tutor: { profile_id: number; user_id: number; full_name: string; is_verified: boolean };
   created_at: string;
@@ -202,7 +225,9 @@ export interface BackendAppealDto {
   id: number;
   booking_id: number;
   appeal_type: string;
+  reporter_id?: number;
   reporter_role: ActiveMode;
+  review_id?: number | null;
   reason: string;
   evidence_urls: string[];
   status: "pending" | "approved" | "rejected";
@@ -372,6 +397,20 @@ export function mapSessionState(raw: string): SessionStatus {
   return "confirmed";
 }
 
+export function mapSessionReview(r: NonNullable<BackendBookingDto["review"]>): Review {
+  return {
+    id: String(r.id),
+    version: "1",
+    sessionId: String(r.booking_id),
+    learnerId: String(r.learner_id),
+    tutorId: String(r.tutor_profile_id),
+    stars: Math.min(5, Math.max(1, r.rating)) as Review["stars"],
+    comment: r.comment || undefined,
+    canAppeal: r.can_appeal,
+    createdAt: r.created_at,
+  };
+}
+
 export function mapSessionSummary(
   b: BackendBookingDto,
   viewerMode: ActiveMode,
@@ -383,15 +422,16 @@ export function mapSessionSummary(
   const checkOutOpensAt = booking.endAt;
   const checkOutClosesAt = shiftIsoMinutes(booking.endAt, 10);
   const active = b.status === "confirmed";
-  const selfId = viewerMode === "learner" ? String(b.learner.id) : String(b.tutor.user_id);
-  const otherId = viewerMode === "learner" ? String(b.tutor.user_id) : String(b.learner.id);
   const selfCheckedIn = Boolean(b.checked_in_at);
   const selfCheckedOut = Boolean(b.checked_out_at);
-  const myStatus: SessionDisplayStatus = active && selfCheckedOut
+  const openForSelf = active || (b.status === "completed" && !selfCheckedOut);
+  const selfId = viewerMode === "learner" ? String(b.learner.id) : String(b.tutor.user_id);
+  const otherId = viewerMode === "learner" ? String(b.tutor.user_id) : String(b.learner.id);
+  const myStatus: SessionDisplayStatus = selfCheckedOut
     ? "completed"
-    : active && nowIso >= booking.startAt
+    : openForSelf && nowIso >= booking.startAt
       ? "in_progress"
-      : state === "confirmed"
+      : openForSelf || state === "confirmed"
         ? "upcoming"
         : state;
 
@@ -413,20 +453,42 @@ export function mapSessionSummary(
   const waitingBase = b.checked_in_at && b.checked_in_at > booking.startAt
     ? b.checked_in_at
     : booking.startAt;
-  const reportAfter = active && selfCheckedIn && !selfCheckedOut
+  const reportAfter = openForSelf && selfCheckedIn && !selfCheckedOut
     ? shiftIsoMinutes(waitingBase, 10)
     : undefined;
-  const canReportAbsence = Boolean(reportAfter && nowIso >= reportAfter);
+  const myAppeals = (b.my_appeals ?? []).map((a) => {
+    const reason = mapBackendAppealReason(a.appeal_type, a.reporter_role ?? viewerMode);
+    const reviewId = a.review_id ?? (reason === "incorrect_review" ? b.review?.id : undefined);
+    return {
+      id: String(a.id),
+      reason,
+      ...(reviewId ? { reviewId: String(reviewId) } : {}),
+      status: a.status,
+      decisionReason: a.admin_note ?? undefined,
+      submittedAt: a.created_at,
+    };
+  });
+  const activeAppealReasons = new Set(
+    myAppeals
+      .filter((a) => a.status === "pending" || a.status === "approved")
+      .map((a) => a.reason),
+  );
+  const absenceReason: AppealType = viewerMode === "tutor" ? "learner_absent" : "tutor_absent";
+  const canReportAbsence = Boolean(reportAfter && nowIso >= reportAfter && !activeAppealReasons.has(absenceReason));
+  const submitDeadlineAt = shiftIsoMinutes(booking.endAt, 24 * 60);
   const appealReasons: AppealType[] = [];
-  if (active && !selfCheckedOut && nowIso >= (selfCheckedIn ? checkOutOpensAt : checkInOpensAt)) {
-    appealReasons.push(selfCheckedIn ? "missed_check_out" : "missed_check_in", "gps_error");
+  if (openForSelf && !selfCheckedOut && nowIso >= checkInOpensAt && nowIso <= submitDeadlineAt) {
+    const technical: AppealType[] = [selfCheckedIn ? "missed_check_out" : "missed_check_in", "gps_error"];
+    for (const reason of technical) {
+      if (!activeAppealReasons.has(reason)) appealReasons.push(reason);
+    }
   }
 
   return {
     id: String(b.id),
     bookingId: String(b.id),
     version: "1",
-    state: active && nowIso >= booking.startAt ? "in_progress" : state,
+    state: openForSelf && nowIso >= booking.startAt ? "in_progress" : state,
     subjectName: b.subject,
     booking: {
       learnerId: booking.learnerId,
@@ -446,20 +508,24 @@ export function mapSessionSummary(
     ],
     attendance: [selfAttendance, otherAttendance],
     myStatus,
+    myAppeals,
     serverNow: nowIso,
     checkInOpensAt,
     checkOutOpensAt,
     checkOutClosesAt,
     reportAfter,
     appealReasons,
-    canAppeal: appealReasons.length > 0,
+    canAppeal: appealReasons.length > 0 || canReportAbsence || Boolean(viewerMode === "tutor" && b.review?.can_appeal),
+    submitDeadlineAt,
     canReportAbsence,
-    canCancel: active && !selfCheckedIn,
-    canCheckIn: active && !selfCheckedIn && nowIso >= checkInOpensAt,
-    canCheckOut: active && selfCheckedIn && !selfCheckedOut && nowIso >= checkOutOpensAt && nowIso <= checkOutClosesAt,
+    calendarSaved: b.calendar_saved,
+    canCancel: active && !selfCheckedIn && nowIso <= checkOutClosesAt,
+    canCheckIn: openForSelf && !selfCheckedIn && nowIso >= checkInOpensAt && nowIso <= checkOutClosesAt,
+    canCheckOut: openForSelf && selfCheckedIn && !selfCheckedOut && nowIso >= checkOutOpensAt && nowIso <= checkOutClosesAt,
+    review: b.review ? mapSessionReview(b.review) : undefined,
     reviewEligibility: viewerMode === "learner"
       ? b.is_reviewed
-        ? { isReviewed: true, canReview: false }
+        ? { isReviewed: true, canReview: false, ...(b.review ? { reviewId: String(b.review.id) } : {}) }
         : { isReviewed: false, canReview: b.can_review }
       : undefined,
   };
@@ -483,6 +549,10 @@ export function mapLearnerLesson(b: BackendBookingDto): LearnerLesson {
           absentMode: summary.absentMode,
           checkInOpensAt: summary.checkInOpensAt,
           checkOutOpensAt: summary.checkOutOpensAt,
+          checkOutClosesAt: summary.checkOutClosesAt,
+          serverNow: summary.serverNow,
+          myAppeals: summary.myAppeals,
+          appealStatus: summary.myAppeals?.[0]?.status,
           canCheckIn: summary.canCheckIn,
           canCheckOut: summary.canCheckOut,
           canAppeal: summary.canAppeal,
@@ -501,22 +571,23 @@ export function mapTeachingRequest(b: BackendBookingDto): TeachingRequest {
   };
 }
 
+export function mapBackendAppealReason(appealType: string, reporterRole: ActiveMode): AppealType {
+  if (appealType === "no_show") {
+    return reporterRole === "learner" ? "tutor_absent" : "learner_absent";
+  }
+  if (appealType === "gps_error") return "gps_error";
+  if (appealType === "missed_check_out") return "missed_check_out";
+  if (appealType === "fake_review") return "incorrect_review";
+  return "missed_check_in";
+}
+
 export function mapAppeal(a: BackendAppealDto): Appeal {
-  const reason: AppealType =
-    a.appeal_type === "no_show"
-      ? a.reporter_role === "learner" ? "tutor_absent" : "learner_absent"
-      : a.appeal_type === "gps_error"
-        ? "gps_error"
-        : a.appeal_type === "missed_check_out"
-          ? "missed_check_out"
-          : a.appeal_type === "fake_review"
-            ? "incorrect_review"
-            : "missed_check_in";
+  const reason = mapBackendAppealReason(a.appeal_type, a.reporter_role);
   const base = {
     id: String(a.id),
     version: "1",
     sessionId: String(a.booking_id),
-    reporterId: "",
+    reporterId: a.reporter_id ? String(a.reporter_id) : "",
     reporterMode: a.reporter_role,
     description: a.reason,
     evidence: (a.evidence_urls ?? []).slice(0, 5).map((url, i) => ({
@@ -529,7 +600,7 @@ export function mapAppeal(a: BackendAppealDto): Appeal {
     decisionReason: a.admin_note ?? undefined,
   };
   return reason === "incorrect_review"
-    ? { ...base, reason, reviewId: "" }
+    ? { ...base, reason, reviewId: a.review_id ? String(a.review_id) : "" }
     : { ...base, reason };
 }
 
@@ -585,13 +656,15 @@ export function mapConversation(
     ? parseFloat(opts.learnerReputation.replace(",", ".")) || 5
     : undefined;
   const selfParticipant: ConversationParticipant = { userId: currentUserId, displayName: "Bạn" };
+  const isTutorViewer = viewerMode === "tutor";
   const partnerParticipant: ConversationParticipant = {
     userId: String(partnerId),
     displayName: partnerName,
     avatarUrl: partnerAvatar ?? undefined,
-    verified: partnerVerified,
-    ...(opts?.tutorProfileId ? { tutorId: String(opts.tutorProfileId) } : {}),
-    ...(repScore !== undefined
+    // In Tutor mode, the counterparty is ALWAYS a Learner -> never expose Tutor verification badge or tutorId!
+    verified: isTutorViewer ? false : partnerVerified,
+    ...(!isTutorViewer && opts?.tutorProfileId ? { tutorId: String(opts.tutorProfileId) } : {}),
+    ...(isTutorViewer && repScore !== undefined
       ? { learnerReputation: mapReputation(String(partnerId), "learner", repScore, currentVnMonth()) }
       : {}),
   };

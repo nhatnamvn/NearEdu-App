@@ -19,11 +19,15 @@ export function ConversationRow({ item, open }: { item: Conversation; open: () =
     <View style={s.body}>
       <View style={s.row}>
         <Text style={[s.name, unread && s.bold]} numberOfLines={1}>{other.displayName}</Text>
-        {other.verified && <Ionicons name="checkmark-circle" accessibilityLabel="Đã xác minh" color={colors.primary} size={16} />}
+        {mode === "learner" && other.verified && <Ionicons name="checkmark-circle" accessibilityLabel="Đã xác minh" color={colors.primary} size={16} />}
         <View style={s.fill} />
         {item.lastMessageAt && <Text style={[s.small, unread && s.blue]}>{day === "Hôm nay" ? clock(item.lastMessageAt) : day}</Text>}
       </View>
-      {!!item.subjectName && <Text style={s.small} numberOfLines={1}>{item.subjectName}</Text>}
+      {(mode === "tutor" || !!item.subjectName) && (
+        <Text style={s.small} numberOfLines={1}>
+          {mode === "tutor" ? `Học viên${item.subjectName ? ` · ${item.subjectName}` : ""}` : item.subjectName}
+        </Text>
+      )}
       <View style={s.row}>
         <Text style={[s.fill,s.preview,unread && s.bold]} numberOfLines={1}>{preview(item,mode)}</Text>
         {unread && <Text style={s.badge} accessibilityLabel={item.unreadCount + " tin chưa đọc"}>{badge(item.unreadCount)}</Text>}

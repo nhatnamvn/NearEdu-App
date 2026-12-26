@@ -32,7 +32,7 @@ export default function TutorProfileSetupScreen() {
       : section === "availability"
         ? "Lịch rảnh hàng tuần"
         : section === "verification"
-          ? "Minh chứng sinh viên / Bằng cấp"
+          ? "Minh chứng"
           : "Chỉnh sửa hồ sơ gia sư";
   const submitLabel = !editing
     ? "Lưu & Kích hoạt Chế độ Gia sư"

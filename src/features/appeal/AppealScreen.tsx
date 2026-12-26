@@ -9,14 +9,14 @@ import { useSessionDetail } from "@/features/session/hooks/useSessionDetail";
 import { LessonContext } from "@/features/session/components/LessonContext";
 import { stamp } from "@/features/session/utils/display";
 import { appealExit } from "./exit";
-import { Button, Card, ConfirmDialog, ErrorState, Header, Input, Loading, ScreenContainer } from "@/shared/components";
+import { Badge, Button, Card, ConfirmDialog, ErrorState, Header, Input, Loading, Modal, ScreenContainer } from "@/shared/components";
 import { radius, spacing, typography } from "@/shared/theme";
 import { isEvidenceList } from "@/services/evidence";
 import type { AppealType } from "@/types/domain";
 import { ReviewContent } from "@/features/review/ReviewSheet";
 import { tutorBadge } from "@/features/schedule/utils/tutorSchedule";
 import { EvidencePicker } from "./EvidencePicker";
-import { reasonLabels } from "./reasons";
+import { appealStatus, reasonLabels } from "./reasons";
 import { canReadPhotos, useEvidencePicker } from "./useEvidencePicker";
 
 type Props = { id: string; absent: boolean; teaching?: boolean; reviewId?: string; back: () => void; history: () => void };
@@ -42,7 +42,17 @@ export default function AppealScreen({ id, absent, teaching, reviewId, back, his
   const picker = useEvidencePicker();
   const [description, setDescription] = useState("");
   const [discard,setDiscard] = useState(false);
+  const [submittedModal, setSubmittedModal] = useState<{ reason: AppealType; absence: boolean }>();
+  const finishSubmit = useCallback(() => {
+    const dest = submittedModal?.absence ? history : back;
+    setSubmittedModal(undefined);
+    dest();
+  }, [submittedModal, history, back]);
   const leave = useCallback((confirmed=false) => {
+    if (submittedModal) {
+      finishSubmit();
+      return;
+    }
     const action=appealExit(description,picker.images.length,busy || picker.busy,confirmed);
     if (action==="confirm") {
       Keyboard.dismiss();
@@ -51,7 +61,7 @@ export default function AppealScreen({ id, absent, teaching, reviewId, back, his
       setDiscard(false);
       back();
     }
-  },[description,picker.images.length,picker.busy,busy,back]);
+  },[submittedModal,finishSubmit,description,picker.images.length,picker.busy,busy,back]);
   useFocusEffect(useCallback(() => {
     const listener=BackHandler.addEventListener("hardwareBackPress",()=>{ leave(); return true; });
     return ()=>listener.remove();
@@ -63,30 +73,36 @@ export default function AppealScreen({ id, absent, teaching, reviewId, back, his
     ? "missed_check_out" : "missed_check_in";
   const otherCheckedIn = !!data?.attendance.find(a => a.userId !== reporter?.userId)?.checkedInAt;
   const absenceReason: AppealType = teaching ? "learner_absent" : "tutor_absent";
+  const submittedNote = (reason: AppealType) => {
+    const found = data?.myAppeals?.find((a) => a.reason === reason);
+    if (!found) return undefined;
+    return `Đã gửi kháng cáo · ${appealStatus[found.status]}`;
+  };
   const allReasons: { reason: AppealType; enabled: boolean; note?: string }[] = [
     {
       reason: checkReason,
       enabled: technicalOptions.includes(checkReason),
-      note: !technicalOptions.includes(checkReason) ? "Chưa mở hoặc đã gửi" : undefined,
+      note: technicalOptions.includes(checkReason) ? undefined : (submittedNote(checkReason) ?? "Chưa mở hoặc đã hết hạn"),
     },
     {
       reason: "gps_error",
       enabled: technicalOptions.includes("gps_error"),
-      note: !technicalOptions.includes("gps_error") ? "Chưa mở hoặc đã gửi" : undefined,
+      note: technicalOptions.includes("gps_error") ? undefined : (submittedNote("gps_error") ?? "Chưa mở hoặc đã hết hạn"),
     },
     {
       reason: absenceReason,
       enabled: !!data?.canReportAbsence,
       note: data?.canReportAbsence ? undefined
-        : otherCheckedIn ? "Đối phương đã check-in"
-        : data?.reportAfter ? "Mở sau " + stamp(data.reportAfter, data.booking.startAt)
-        : "Chưa đủ điều kiện",
+        : submittedNote(absenceReason)
+        ?? (otherCheckedIn ? "Đối phương đã check-in"
+          : data?.reportAfter ? "Mở sau " + stamp(data.reportAfter, data.booking.startAt)
+          : "Chưa đủ điều kiện"),
     },
     ...(teaching ? [{
       reason: "incorrect_review" as const,
       enabled: !!data?.review?.canAppeal,
       note: data?.review?.canAppeal ? undefined
-        : data?.review ? "Đã gửi kháng cáo đánh giá" : "Chưa có đánh giá",
+        : submittedNote("incorrect_review") ?? (data?.review ? "Đã gửi kháng cáo đánh giá" : "Chưa có đánh giá"),
     }] : []),
   ];
   const enabledReasons = allReasons.filter(item => item.enabled).map(item => item.reason);
@@ -131,15 +147,33 @@ export default function AppealScreen({ id, absent, teaching, reviewId, back, his
         return appeal.createAppeal({ ...payload, reason: selected, reviewId: targetReview.id, expectedReviewVersion: targetReview.version });
       }
       return appeal.createAppeal({ ...payload, reason: selected });
-    }, isAbsence ? "Đã tiếp nhận báo vắng · Chờ xét duyệt" : "Đã gửi kháng cáo · Chờ xét duyệt", isAbsence ? history : back);
+    }, isAbsence ? "Đã tiếp nhận báo vắng · Chờ xét duyệt" : "Đã gửi kháng cáo · Chờ xét duyệt", () => {
+      void refresh();
+      setSubmittedModal({ reason: selected, absence: isAbsence });
+    });
   }
+  const hasSubmitted = (data?.myAppeals?.length ?? 0) > 0;
   return <KeyboardAvoidingView style={[s.flex, { maxHeight: visibleHeight }]} behavior={Platform.OS === "ios" ? "padding" : undefined}>
-    <ScreenContainer padding={0} edges={teaching ? ["bottom","left","right"] : undefined}>
     <Header mode={mode} title={title} onBack={() => leave()} style={s.header} />
+    <ScreenContainer padding={0} edges={["bottom","left","right"]}>
     {!data ? loading ? <Loading /> : <ErrorState variant="fullscreen" title="Không thể mở buổi học"
       description={loadError?.message} onRetry={loadError?.retryable ? refresh : undefined} /> :
       <>
         <ScrollView contentContainerStyle={s.content} keyboardShouldPersistTaps="handled">
+          {hasSubmitted && <Card style={s.submittedBox}>
+            <View style={s.submittedHead}>
+              <Ionicons name="checkmark-circle" size={20} color={colors.successDark} />
+              <Text style={s.submittedTitle}>Bạn đã gửi {data.myAppeals!.length} kháng cáo cho buổi này</Text>
+            </View>
+            {data.myAppeals!.map(a => <View key={a.id} style={s.submittedRow}>
+              <View style={{ flex: 1, gap: 2 }}>
+                <Text style={s.body}>{reasonLabels[a.reason]}</Text>
+                {!!a.decisionReason && <Text style={s.note}>Phản hồi: {a.decisionReason}</Text>}
+              </View>
+              <Badge variant={a.status === "pending" ? "warning" : a.status === "approved" ? "success" : "danger"}
+                label={appealStatus[a.status]} />
+            </View>)}
+          </Card>}
           <Card style={s.card}>
             <LessonContext data={data} teaching={teaching} />
             {teaching && <Text style={s.note}>{tutorBadge(data).label}</Text>}
@@ -148,7 +182,7 @@ export default function AppealScreen({ id, absent, teaching, reviewId, back, his
           </Card>
           <View style={s.notice}>
             <Ionicons name="time-outline" size={20} color={colors.primary} />
-            <Text style={s.info}>{!available ? unavailable : isAbsence ?
+            <Text style={s.info}>{!available ? (hasSubmitted ? "Bạn đã gửi kháng cáo cho buổi học này rồi. Trạng thái xử lý hiển thị ở trên." : unavailable) : isAbsence ?
               "Buổi học kết thúc khi gửi báo vắng. Quản trị viên sẽ xem xét minh chứng trước khi quyết định xử lý." :
               deadline && remaining !== undefined ?
                 "Hạn gửi " + stamp(deadline, data.booking.startAt) + " · Còn khoảng " +
@@ -170,23 +204,39 @@ export default function AppealScreen({ id, absent, teaching, reviewId, back, his
               </View>
             </Pressable>)}
           </Card>
-          <Card><EvidencePicker picker={picker} required={isAbsence} disabled={busy} /></Card>
-          <Card style={s.card}>
-            <Text style={s.title}>3. Mô tả chi tiết lý do *</Text>
-            <Input accessibilityLabel="Nội dung giải trình" multiline textAlignVertical="top"
-              placeholder={isAbsence ? "Bạn đã chờ bao lâu và liên hệ đối phương như thế nào?" : isReviewDispute ? "Nội dung nào trong đánh giá chưa chính xác?" : "Mô tả sự cố và thời điểm xảy ra…"}
-              value={description} disabled={busy} style={s.input} onChangeText={value => { setDescription(value); setError(""); }} />
-          </Card>
+          {available && <>
+            <Card><EvidencePicker picker={picker} required={isAbsence} disabled={busy} /></Card>
+            <Card style={s.card}>
+              <Text style={s.title}>3. Mô tả chi tiết lý do *</Text>
+              <Input accessibilityLabel="Nội dung giải trình" multiline textAlignVertical="top"
+                placeholder={isAbsence ? "Bạn đã chờ bao lâu và liên hệ đối phương như thế nào?" : isReviewDispute ? "Nội dung nào trong đánh giá chưa chính xác?" : "Mô tả sự cố và thời điểm xảy ra…"}
+                value={description} disabled={busy} style={s.input} onChangeText={value => { setDescription(value); setError(""); }} />
+            </Card>
+          </>}
           {loadError && <ErrorState variant="compact" title={loadError.message} onRetry={refresh} />}
         </ScrollView>
         <View style={s.footer}>
           {!!error && <Text accessibilityRole="alert" style={s.error}>{error}</Text>}
-          <Button title={isAbsence ? "Xác nhận gửi báo vắng" : title} loading={busy}
-            disabled={!available || !!loadError || loading || picker.busy ||
-              (!!teaching && (!selected || !description.trim() || (isAbsence && !picker.images.length)))} onPress={submit} />
+          {!available && hasSubmitted
+            ? <Button title="Quay lại" variant="outline" onPress={back} />
+            : <Button title={isAbsence ? "Xác nhận gửi báo vắng" : title} loading={busy}
+                disabled={!available || !!loadError || loading || picker.busy ||
+                  (!!teaching && (!selected || !description.trim() || (isAbsence && !picker.images.length)))} onPress={submit} />}
         </View>
       </>}
     </ScreenContainer>
+    <Modal visible={!!submittedModal}
+      title={submittedModal?.absence ? "Đã gửi báo vắng thành công" : "Đã gửi kháng cáo thành công"}
+      onClose={finishSubmit}>
+      <View style={s.modalBody}>
+        <Ionicons name="checkmark-circle" size={44} color={colors.successDark} />
+        <Text style={s.modalText}>
+          {submittedModal ? `Đã ghi nhận mục "${reasonLabels[submittedModal.reason]}".\nTrạng thái hiện tại: Chờ xét duyệt.` : ""}
+        </Text>
+        <Text style={s.note}>Quản trị viên sẽ kiểm tra minh chứng và cập nhật kết quả cho bạn sớm nhất.</Text>
+      </View>
+      <Button title="Đóng & quay lại" onPress={finishSubmit} />
+    </Modal>
     <ConfirmDialog visible={discard} destructive title="Bỏ nội dung đang soạn?"
       message="Nội dung và ảnh minh chứng bạn đã thêm sẽ bị mất nếu rời khỏi màn hình."
       cancelLabel="Tiếp tục chỉnh sửa" confirmLabel="Bỏ nội dung"
@@ -210,4 +260,10 @@ const useStyles = makeStyles(colors => StyleSheet.create({
   input: { minHeight: 116 },
   footer: { gap: spacing.sm, padding: spacing.md, backgroundColor: colors.surface, borderTopWidth: 1, borderTopColor: colors.border },
   error: { color: colors.errorDark },
+  submittedBox: { gap: spacing.sm, backgroundColor: colors.skyWash, borderColor: colors.primary },
+  submittedHead: { flexDirection: "row", alignItems: "center", gap: spacing.sm },
+  submittedTitle: { flex: 1, color: colors.navy, fontWeight: "700", fontSize: typography.fontSize.md },
+  submittedRow: { flexDirection: "row", alignItems: "center", gap: spacing.sm, paddingTop: spacing.xs, borderTopWidth: 1, borderTopColor: colors.border },
+  modalBody: { alignItems: "center", gap: spacing.sm, paddingVertical: spacing.xs },
+  modalText: { color: colors.text, fontSize: typography.fontSize.md, fontWeight: "600", textAlign: "center", lineHeight: 22 },
 }));

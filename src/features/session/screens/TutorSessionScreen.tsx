@@ -63,20 +63,28 @@ function Detail({ data, refresh, complete, disabled }: {
     params: { sessionId: data.id, ...(absent ? { report: "absence" } : {}) } });
   const cancellation = <CancellationPanel data={data} refresh={refresh} disabled={disabled} history={history} teaching />;
   const finished = personalCompletion(data, "tutor");
+  const hasAppeals = (data.myAppeals?.length ?? 0) > 0;
   return <>
     <SessionSummaryCard data={data} teaching showNote />
     {data.cancellation && cancellation}
+    <TutorAppeals data={data} />
     {data.review && <Button title="Xem đánh giá" variant="outline" onPress={() => showReview(true)} />}
     {reviewOpen && data.review && <TutorReviewSheet sessionId={data.id} reviewId={data.review.id} close={() => showReview(false)} />}
-    <TutorAppeals data={data} />
     {data.myStatus === "upcoming" && <SessionCalendar data={data} mode="tutor" />}
     <SessionLocationCard place={data.booking.meetingPlace} teaching
       device={model.location && "point" in model.location ? model.location.point : undefined} />
     <AttendancePanel data={data} model={model} teaching disabled={disabled} />
     {data.reportAfter && !data.canReportAbsence && <Text style={s.reason}>
-      Nếu học viên chưa check-in, bạn có thể gửi kháng cáo sau {stamp(data.reportAfter, data.booking.startAt)}.
+      Gặp Lỗi Check-in/out hoặc Lỗi GPS? Bạn có thể gửi kháng cáo bên dưới. Mục Học viên vắng mặt mở sau {stamp(data.reportAfter, data.booking.startAt)}.
     </Text>}
-    {(data.canReportAbsence || data.canAppeal) && <Button disabled={disabled} variant="outline" title="Gửi kháng cáo" onPress={() => appeal()} />}
+    {(data.canReportAbsence || data.canAppeal || hasAppeals) && <>
+      {(data.canReportAbsence || data.canAppeal) && (!data.reportAfter || data.canReportAbsence) && <Text style={s.reason}>
+        Kháng cáo hỗ trợ: Lỗi Check-in/out, Lỗi GPS{data.canReportAbsence ? " hoặc báo Học viên vắng mặt" : ""}.
+      </Text>}
+      <Button disabled={disabled} variant="outline"
+        title={data.canReportAbsence || data.canAppeal ? (hasAppeals ? "Gửi thêm kháng cáo" : "Gửi kháng cáo") : "Xem trạng thái kháng cáo"}
+        onPress={() => appeal()} />
+    </>}
     {data.submitDeadlineAt && data.serverNow && data.submitDeadlineAt <= data.serverNow &&
       <Text style={s.reason}>Đã hết hạn kháng cáo điểm danh.</Text>}
     {!data.cancellation && cancellation}

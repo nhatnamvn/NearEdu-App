@@ -61,7 +61,7 @@ function main() {
   console.log('✅ Đã thông cổng USB: 8081 (Metro), 8000 (FastAPI), 3001 (API)! Đang khởi động NearEdu Dev Client...');
   console.log('👉 Khi Metro hiện lên, bấm phím "a" để tự mở NearEdu trên điện thoại (hoặc mở app NearEdu -> http://localhost:8081).');
 
-  const child = spawn('npx', ['expo', 'start', '--dev-client', '--localhost'], {
+  const child = spawn('npx', ['expo', 'start', '--dev-client', '--localhost', '--clear'], {
     stdio: 'inherit',
     shell: true,
     env: {

@@ -55,11 +55,23 @@ function Detail({ data, navigation, refresh, disabled }: {
   data: SessionSummary; navigation: DetailNavigation; refresh: () => Promise<void>; disabled: boolean;
 }) {
   const s = useStyles();
+  const colors = useColors();
   const model = useAttendance(data, "learner", refresh, navigation.complete);
+  const hasAppeals = (data.myAppeals?.length ?? 0) > 0;
 
   return <>
     <SessionSummaryCard data={data} profile={navigation.profile} />
     {data.cancellation && <CancellationPanel data={data} refresh={refresh} history={navigation.history} disabled={disabled} />}
+    {data.myAppeals?.map(a => <Card key={a.id} style={s.case}>
+      <View style={s.caseHeader}>
+        <Ionicons name={a.status === "rejected" ? "alert-circle" : "checkmark-circle"} size={20}
+          color={a.status === "pending" ? colors.warningDark : a.status === "approved" ? colors.successDark : colors.errorDark} />
+        <Text style={s.subject}>Đã gửi kháng cáo · {reasonLabels[a.reason]}</Text>
+      </View>
+      <View style={s.badge}><Badge variant={a.status === "pending" ? "warning" : a.status === "approved" ? "success" : "danger"}
+        label={appealStatus[a.status]} /></View>
+      {!!a.decisionReason && <Text style={s.reply}>Ghi chú: {a.decisionReason}</Text>}
+    </Card>)}
     {data.myStatus === "upcoming" && <SessionCalendar data={data} />}
     <SessionLocationCard place={data.booking.meetingPlace}
       device={model.location && "point" in model.location ? model.location.point : undefined} />
@@ -67,16 +79,16 @@ function Detail({ data, navigation, refresh, disabled }: {
     {personalCompletion(data, "learner") && <Button title="Xem kết quả buổi học" onPress={navigation.complete} />}
     <ReviewAction data={data} refresh={refresh} />
     {data.reportAfter && !data.canReportAbsence && <Text style={s.reply}>
-      Nếu gia sư chưa check-in, bạn có thể gửi kháng cáo sau {stamp(data.reportAfter, data.booking.startAt)}.
+      Gặp Lỗi Check-in/out hoặc Lỗi GPS? Bạn có thể gửi kháng cáo bên dưới. Mục Gia sư vắng mặt mở sau {stamp(data.reportAfter, data.booking.startAt)}.
     </Text>}
-    {(data.canReportAbsence || data.canAppeal) && <Button variant="outline" disabled={disabled} title="Gửi kháng cáo"
-      onPress={() => navigation.appeal(false)} />}
-    {data.myAppeals?.map(a => <Card key={a.id} style={s.case}>
-      <Text style={s.subject}>{reasonLabels[a.reason]}</Text>
-      <View style={s.badge}><Badge variant={a.status === "pending" ? "warning" : a.status === "approved" ? "success" : "danger"}
-        label={appealStatus[a.status]} /></View>
-      {!!a.decisionReason && <Text style={s.reply}>{a.decisionReason}</Text>}
-    </Card>)}
+    {(data.canReportAbsence || data.canAppeal || hasAppeals) && <>
+      {(data.canReportAbsence || data.canAppeal) && (!data.reportAfter || data.canReportAbsence) && <Text style={s.reply}>
+        Kháng cáo hỗ trợ: Lỗi Check-in/out, Lỗi GPS{data.canReportAbsence ? " hoặc báo Gia sư vắng mặt" : ""}.
+      </Text>}
+      <Button variant="outline" disabled={disabled}
+        title={data.canReportAbsence || data.canAppeal ? (hasAppeals ? "Gửi thêm kháng cáo" : "Gửi kháng cáo") : "Xem trạng thái kháng cáo"}
+        onPress={() => navigation.appeal(false)} />
+    </>}
     {!data.cancellation && <CancellationPanel data={data} refresh={refresh} history={navigation.history} disabled={disabled} />}
   </>;
 }
@@ -119,7 +131,8 @@ const useStyles = makeStyles(colors => StyleSheet.create({
   full: { alignSelf: "stretch" },
   link: { textDecorationLine: "underline" },
   case: { gap: spacing.sm },
+  caseHeader: { flexDirection: "row", alignItems: "center", gap: spacing.sm },
   badge: { alignSelf: "flex-start" },
-  subject: { color: colors.text, fontWeight: "700", fontSize: typography.fontSize.md },
+  subject: { color: colors.text, fontWeight: "700", fontSize: typography.fontSize.md, flex: 1 },
   reply: { color: colors.textSecondary, lineHeight: 20 },
 }));

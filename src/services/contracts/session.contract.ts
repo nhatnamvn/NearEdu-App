@@ -17,4 +17,5 @@ export interface SessionService {
   getSessionDetail(sessionId: EntityId, expectedMode?: SessionListParams["mode"]): ServiceResponse<SessionSummary>;
   cancelSession(input: CancelSessionInput): ServiceResponse<SessionSummary>;
   respondToCancellation(input: RespondCancellationInput): ServiceResponse<CancellationRequest>;
+  markCalendarSaved?: (sessionId: EntityId) => ServiceResponse<void>;
 }

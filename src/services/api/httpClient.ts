@@ -60,6 +60,77 @@ export interface ApiRequestOptions {
   auth?: boolean;
 }
 
+async function uploadFormDataXhr<T>(
+  url: string,
+  method: string,
+  headers: Record<string, string>,
+  formData: FormData,
+  auth: boolean,
+): Promise<ServiceResult<T>> {
+  return new Promise((resolve) => {
+    const xhr = new XMLHttpRequest();
+    xhr.open(method, url, true);
+    xhr.timeout = REQUEST_TIMEOUT_MS;
+    Object.entries(headers).forEach(([key, value]) => {
+      xhr.setRequestHeader(key, value);
+    });
+    xhr.onload = async () => {
+      let data: unknown = null;
+      const contentType = xhr.getResponseHeader("content-type") ?? "";
+      const raw = xhr.responseText ?? "";
+      const trimmed = raw.trim();
+      if (contentType.includes("application/json") || trimmed.startsWith("{") || trimmed.startsWith("[")) {
+        try {
+          data = JSON.parse(raw);
+        } catch {
+          data = null;
+        }
+      }
+      if (xhr.status === 0) {
+        const nativeDetail = typeof __DEV__ !== "undefined" && __DEV__
+          ? String((xhr as { _response?: unknown })._response ?? "").trim()
+          : "";
+        resolve(apiError(
+          "NETWORK_ERROR",
+          nativeDetail
+            ? `Không kết nối được máy chủ NearEdu (${nativeDetail}).`
+            : "Không kết nối được máy chủ NearEdu. Vui lòng kiểm tra mạng.",
+          true,
+        ));
+        return;
+      }
+      if (xhr.status < 200 || xhr.status >= 300) {
+        const message = extractMessage(data, xhr.status);
+        if (auth && xhr.status === 401) {
+          await clearSessionTokens().catch(() => undefined);
+        }
+        resolve(apiError(mapStatusToCode(xhr.status, message), message, xhr.status >= 500));
+        return;
+      }
+      resolve({ ok: true, data: data as T });
+    };
+    xhr.onerror = () => {
+      const nativeDetail = typeof __DEV__ !== "undefined" && __DEV__
+        ? String((xhr as { _response?: unknown })._response ?? "").trim()
+        : "";
+      resolve(apiError(
+        "NETWORK_ERROR",
+        nativeDetail
+          ? `Không kết nối được máy chủ NearEdu (${nativeDetail}).`
+          : "Không kết nối được máy chủ NearEdu. Vui lòng kiểm tra mạng.",
+        true,
+      ));
+    };
+    xhr.ontimeout = () => {
+      resolve(apiError("NETWORK_ERROR", "Máy chủ phản hồi chậm. Vui lòng thử lại sau giây lát.", true));
+    };
+    xhr.onabort = () => {
+      resolve(apiError("NETWORK_ERROR", "Yêu cầu tải lên đã bị hủy. Vui lòng thử lại.", true));
+    };
+    xhr.send(formData as unknown as XMLHttpRequestBodyInit);
+  });
+}
+
 export async function apiFetch<T>(
   baseUrl: string,
   path: string,
@@ -74,6 +145,12 @@ export async function apiFetch<T>(
       return apiError("UNAUTHORIZED", "Vui lòng đăng nhập lại.");
     }
     headers.Authorization = `Bearer ${token}`;
+  }
+
+  // Expo SDK 58's WinterCG fetch throws "Unsupported FormDataPart implementation" for RN { uri } file parts;
+  // React Native's XMLHttpRequest delegates FormData directly to native OkHttp/NSURLSession.
+  if (formData && typeof XMLHttpRequest !== "undefined") {
+    return uploadFormDataXhr<T>(`${baseUrl}${path}`, method, headers, formData, auth);
   }
 
   let payload: BodyInit | undefined;
@@ -110,11 +187,16 @@ export async function apiFetch<T>(
     return { ok: true, data: data as T };
   } catch (err) {
     const isTimeout = err instanceof Error && err.name === "AbortError";
+    const errDetail = typeof __DEV__ !== "undefined" && __DEV__ && err instanceof Error && !isTimeout
+      ? err.message
+      : "";
     return apiError(
       "NETWORK_ERROR",
       isTimeout
         ? "Máy chủ phản hồi chậm. Vui lòng thử lại sau giây lát."
-        : "Không kết nối được máy chủ NearEdu. Vui lòng kiểm tra mạng.",
+        : errDetail
+          ? `Không kết nối được máy chủ NearEdu (${errDetail}).`
+          : "Không kết nối được máy chủ NearEdu. Vui lòng kiểm tra mạng.",
       true,
     );
   } finally {
