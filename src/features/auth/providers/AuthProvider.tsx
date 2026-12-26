@@ -70,6 +70,9 @@ export function AuthProvider({ children }: PropsWithChildren) {
         if (!live) return;
         if (!profile.ok) { setStartupError(profile.error.message); return; }
         setTutorActive(!!profile.data?.activatedAt);
+        if (account.data.activeMode === "tutor" && profile.data?.activatedAt) {
+          switchMode("tutor");
+        }
         setStatus("signedIn");
       } catch {
         if (live) {

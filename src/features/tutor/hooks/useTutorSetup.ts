@@ -9,7 +9,9 @@ import { useToast } from "@/shared/components";
 import { canReadPhotos, usePhotoPicker } from "@/shared/hooks/usePhotoPicker";
 import { initialDraft, loadSetup, setupInput, validateSetup, type SetupData, type SetupDraft } from "../utils/setup";
 
-export function useTutorSetup() {
+export type SetupSection = "all" | "profile" | "availability" | "verification";
+
+export function useTutorSetup(sectionParam?: string) {
   const api = useServices();
   const { applyMode, tutorActive } = useAuth();
   const { showToast } = useToast();
@@ -27,7 +29,20 @@ export function useTutorSetup() {
   const lock = useRef(false);
   const request = useRef<string | null>(null);
   const editing = data ? !!data.tutor?.activatedAt : tutorActive;
-  const dirty = !!data && JSON.stringify(initialDraft(data)) !== JSON.stringify(draft);
+  const section: SetupSection =
+    editing && (sectionParam === "profile" || sectionParam === "availability" || sectionParam === "verification")
+      ? sectionParam
+      : "all";
+  const dirty = (() => {
+    if (!data || !draft) return false;
+    const base = initialDraft(data);
+    if (section === "verification") return !!draft.photo;
+    if (section === "availability") return JSON.stringify(base.slots) !== JSON.stringify(draft.slots);
+    if (section === "profile") {
+      return JSON.stringify({ ...base, slots: [], photo: undefined }) !== JSON.stringify({ ...draft, slots: [], photo: undefined });
+    }
+    return JSON.stringify(base) !== JSON.stringify(draft);
+  })();
   const busy = saving || picker.busy;
   useEffect(() => {
     let live = true;
@@ -75,7 +90,22 @@ export function useTutorSetup() {
   function submit(reveal: (key: string) => void) {
     if (!draft || !data || busy) return;
     Keyboard.dismiss();
-    const issues = validateSetup(draft, data.subjects);
+    const allIssues = validateSetup(draft, data.subjects);
+    const issues: Partial<ReturnType<typeof validateSetup>> =
+      section === "profile"
+        ? {
+            school: allIssues.school,
+            major: allIssues.major,
+            bio: allIssues.bio,
+            fee: allIssues.fee,
+            subjectIds: allIssues.subjectIds,
+            area: allIssues.area,
+          }
+        : section === "availability"
+          ? { slots: allIssues.slots }
+          : section === "verification"
+            ? { photo: allIssues.photo ?? (!draft.photo ? "Vui lòng chụp hoặc chọn ảnh minh chứng." : undefined) }
+            : allIssues;
     setErrors(issues);
     const first = Object.entries(issues).find(([,value]) => value);
     if (first) return reveal(first[0]);
@@ -83,13 +113,62 @@ export function useTutorSetup() {
       setSaving(true);
       setError("");
       try {
-        if (draft.photo && !await canReadPhotos([draft.photo])) {
+        if (section === "verification") {
+          const picked = draft.photo;
+          if (!picked || !data.tutor) {
+            setError("Vui lòng chọn ảnh minh chứng hợp lệ.");
+            return;
+          }
+          if (!await canReadPhotos([picked])) {
+            setError("Không đọc được ảnh xác minh. Vui lòng chọn lại.");
+            return;
+          }
+          if (!alive.current) return;
+          request.current ??= requestId();
+          const res = await api.verification.submitVerification({
+            expectedVersion: data.verification?.version,
+            assetIds: [picked.localUri],
+            requestId: request.current,
+          });
+          if (!alive.current) return;
+          if (!res.ok) {
+            setError(profileError(res.error, "Chưa gửi được minh chứng. Hãy kiểm tra ảnh và thử lại."));
+            return;
+          }
+          showToast({ type: "success", title: "Đã gửi minh chứng · Đang chờ Admin duyệt" });
+          leave();
+          return;
+        }
+
+        if (section === "availability") {
+          if (!data.tutor) return;
+          request.current ??= requestId();
+          const res = await api.availability.saveWeekly({
+            expectedVersion: data.week?.version,
+            slots: draft.slots,
+            requestId: request.current,
+          });
+          if (!alive.current) return;
+          if (!res.ok) {
+            const msg = res.error.code === "SLOT_CONFLICT"
+              ? "Vui lòng kiểm tra các khung giờ bị trùng."
+              : "Chưa lưu được lịch rảnh. Vui lòng thử lại.";
+            setError(profileError(res.error, msg));
+            return;
+          }
+          showToast({ type: "success", title: "Đã lưu lịch rảnh hàng tuần" });
+          leave();
+          return;
+        }
+
+        if (section === "all" && draft.photo && !await canReadPhotos([draft.photo])) {
           setError("Không đọc được ảnh xác minh. Vui lòng chọn lại.");
           return;
         }
         if (!alive.current) return;
         request.current ??= requestId();
-        const result = await api.profile.saveTutorProfile(setupInput(data, draft, request.current));
+        const payloadDraft = section === "profile" ? { ...draft, photo: undefined } : draft;
+        const result = await api.profile.saveTutorProfile(setupInput(data, payloadDraft, request.current));
         if (!alive.current) return;
         if (!result.ok) {
           const code = result.error.code;
@@ -119,6 +198,6 @@ export function useTutorSetup() {
   }
 
   const reload = useCallback(() => retry(n => n + 1), []);
-  return { data, draft, change, errors, error, failure, editing, busy, dirty, picker, back, submit, reload,
+  return { data, draft, change, errors, error, failure, editing, section, busy, dirty, picker, back, submit, reload,
     leave, discard, cancelDiscard: () => setDiscard(false) };
 }

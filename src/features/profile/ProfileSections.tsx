@@ -27,12 +27,26 @@ export function ProfileMenu({ tutor }: { tutor?: boolean }) {
   const s = useStyles();
   const colors = useColors();
   return <Card style={s.menu}>
-    {tutor && <Pressable accessibilityRole="button" onPress={() => router.push("/tutor-setup")}
-      style={({ pressed }) => [s.menuRow, s.line, pressed && s.pressed]}>
-      <Ionicons name="calendar-outline" size={20} color={colors.navy} />
-      <Text style={s.item}>Hồ sơ giảng dạy &amp; Lịch rảnh</Text>
-      <Ionicons name="chevron-forward" size={18} color={colors.textSecondary} />
-    </Pressable>}
+    {tutor && <>
+      <Pressable accessibilityRole="button" onPress={() => router.push("/tutor-setup?section=profile")}
+        style={({ pressed }) => [s.menuRow, s.line, pressed && s.pressed]}>
+        <Ionicons name="school-outline" size={20} color={colors.navy} />
+        <Text style={s.item}>Hồ sơ giảng dạy</Text>
+        <Ionicons name="chevron-forward" size={18} color={colors.textSecondary} />
+      </Pressable>
+      <Pressable accessibilityRole="button" onPress={() => router.push("/tutor-setup?section=availability")}
+        style={({ pressed }) => [s.menuRow, s.line, pressed && s.pressed]}>
+        <Ionicons name="calendar-outline" size={20} color={colors.navy} />
+        <Text style={s.item}>Lịch rảnh hàng tuần</Text>
+        <Ionicons name="chevron-forward" size={18} color={colors.textSecondary} />
+      </Pressable>
+      <Pressable accessibilityRole="button" onPress={() => router.push("/tutor-setup?section=verification")}
+        style={({ pressed }) => [s.menuRow, s.line, pressed && s.pressed]}>
+        <Ionicons name="id-card-outline" size={20} color={colors.navy} />
+        <Text style={s.item}>Minh chứng sinh viên / Bằng cấp</Text>
+        <Ionicons name="chevron-forward" size={18} color={colors.textSecondary} />
+      </Pressable>
+    </>}
     <Pressable accessibilityRole="button" onPress={() => router.push("/account-security")}
       style={({ pressed }) => [s.menuRow, s.line, pressed && s.pressed]}>
       <Ionicons name="shield-checkmark-outline" size={20} color={colors.textSecondary} />

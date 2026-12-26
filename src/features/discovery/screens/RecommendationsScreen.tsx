@@ -1,4 +1,6 @@
-import { makeStyles, useColors } from "@/shared/theme/ThemeProvider";
+import { useColors } from "@/shared/theme/ThemeProvider";
+import { makeStyles } from "@/shared/theme/ThemeProvider";
+import { useMockServices } from "@/config/environment";
 import { messageTutor } from "@/features/chat/navigation";
 import Ionicons from "@expo/vector-icons/Ionicons";
 import { useRouter } from "expo-router";
@@ -23,8 +25,8 @@ export default function RecommendationsScreen() {
   const rows = items?.filter(row => row.tutor?.tutorId === row.tutorId);
   return <ScreenContainer padding={0}>
     <View style={s.header}>
-      <IconButton accessibilityLabel="Quay lại" onPress={back} style={s.back}
-        icon={<Ionicons name="arrow-back" size={20} color={colors.navy} />} />
+      <IconButton accessibilityLabel="Quay lại" onPress={back}
+        icon={<Ionicons name="arrow-back" size={spacing.lg} color={colors.text} />} />
       <Text accessibilityRole="header" style={s.title}>Kết quả gợi ý AI</Text>
       <Ionicons name="sparkles" size={18} color={colors.warning} />
       <View style={s.badge}><Text style={s.badgeLabel}>AI Match</Text></View>
@@ -34,7 +36,7 @@ export default function RecommendationsScreen() {
         <View style={s.request}>
           <Text style={s.description}><Text style={s.strong}>Yêu cầu của bạn: </Text>“{request.need}”</Text>
           <View style={s.actions}>
-            {__DEV__ && <Text style={s.note}>AI mô phỏng</Text>}
+            {useMockServices() && <Text style={s.note}>AI mô phỏng</Text>}
             <Pressable accessibilityRole="button" style={s.edit} hitSlop={5} onPress={() => edit(true)}>
               <Ionicons name="create-outline" color={colors.primary} size={16} />
               <Text style={s.strong}>Chỉnh sửa</Text>
@@ -63,9 +65,8 @@ export default function RecommendationsScreen() {
 }
 
 const useStyles = makeStyles(colors => StyleSheet.create({
-  header: { flexDirection: "row", gap: spacing.sm, padding: spacing.smPlus, alignItems: "center",
-    backgroundColor: colors.surface, borderBottomColor: colors.border, borderBottomWidth: 1 },
-  back: { minHeight: 38, minWidth: 38, backgroundColor: colors.background, borderColor: colors.border, borderWidth: 1 },
+  header: { flexDirection: "row", gap: spacing.sm, paddingHorizontal: spacing.md, paddingVertical: spacing.xs, alignItems: "center",
+    minHeight: spacing.xxl + spacing.sm, backgroundColor: colors.surface, borderBottomColor: colors.border, borderBottomWidth: 1 },
   title: { color: colors.navy, fontSize: typography.fontSize.lg, fontWeight: "700", flexShrink: 1 },
   badge: { marginLeft: "auto", backgroundColor: colors.aiAction, paddingVertical: spacing.xs,
     paddingHorizontal: spacing.smPlus, borderRadius: radius.full },

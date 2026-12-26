@@ -6,6 +6,7 @@ export interface AuthSession {
   accessToken: string;
   refreshToken?: string;
   expiresAt?: ISODateTime;
+  activeMode?: ActiveMode;
 }
 
 export interface LoginInput {

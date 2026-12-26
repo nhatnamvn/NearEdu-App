@@ -36,12 +36,15 @@ function Identity({ account, tutor, verification }: TutorProfileData) {
     {tutor?.activatedAt && <View style={s.stats}>
       <Ionicons name="book-outline" size={17} color={colors.navy} />
       <Text style={s.stat}>{tutor.completedSessionCount} buổi đã dạy</Text>
-      {pending && <Text style={s.warning}>Đang chờ duyệt tích xanh</Text>}
+      {pending && <Text style={s.warning}>Đã gửi minh chứng · Chờ duyệt</Text>}
     </View>}
-    {(!tutor?.activatedAt || (!verified && !pending)) && <View>
+    {(!tutor?.activatedAt || !verified) && <View>
       {rejected && <Text style={s.warning}>Chưa được duyệt. {verification.rejectionReason}</Text>}
-      <Pressable accessibilityRole="button" style={s.action} onPress={() => router.push("/tutor-setup")}>
+      <Pressable accessibilityRole="button" style={s.action} onPress={() =>
+        router.push(tutor?.activatedAt ? "/tutor-setup?section=verification" : "/tutor-setup")
+      }>
         <Text style={s.link}>{!tutor?.activatedAt ? "Hoàn thiện hồ sơ gia sư" :
+          pending ? "Xem minh chứng đang chờ duyệt" :
           rejected ? "Gửi lại minh chứng" : "Chưa xác minh · Gửi minh chứng"}</Text>
         <Ionicons name="chevron-forward" color={colors.primary} size={18} />
       </Pressable>

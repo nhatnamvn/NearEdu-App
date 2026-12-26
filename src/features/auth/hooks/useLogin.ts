@@ -17,7 +17,7 @@ export function useLogin() {
         const result = await auth.login({ email: email.trim(), password });
         if (!result.ok) return result;
         await saveAfterLogin();
-        return { ok: true, data: "learner" };
+        return { ok: true, data: result.data.activeMode ?? "learner" };
       });
       if (error) form.setErrors({ password: loginError(error) });
     });

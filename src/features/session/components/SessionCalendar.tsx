@@ -74,9 +74,20 @@ async function writeEvent(key:string, data: SessionSummary, mode: "learner" | "t
 
 
   const notes="NearEdu · "+requestId();
+  const calName = calendar.title || calendar.name || "Lịch mặc định";
+  const proceed = await new Promise<boolean>(resolve => {
+    Alert.alert(
+      "Lưu vào Lịch thiết bị",
+      `Lưu buổi học vào lịch "${calName}" và nhắc trước 30 phút?`,
+      [
+        { text: "Hủy", style: "cancel", onPress: () => resolve(false) },
+        { text: "Lưu vào Lịch", onPress: () => resolve(true) },
+      ],
+      { cancelable: true, onDismiss: () => resolve(false) },
+    );
+  });
+  if (!proceed) throw Error("calendar-cancelled");
   await SecureStore.setItemAsync(pendingKey,notes);
-  const supportsAlert = Platform.OS === "ios" || !calendar.allowedReminders ||
-    calendar.allowedReminders.includes(Calendar.AlarmMethod.ALERT);
   const saved = await calendar.createEvent({
     ...details,
     notes,
@@ -87,7 +98,7 @@ async function writeEvent(key:string, data: SessionSummary, mode: "learner" | "t
       },
     ],
   });
-  return saved.id;
+  return `${saved.id}|${calName}`;
   }
 
 export function SessionCalendar({ data, mode = "learner" }: { data: SessionSummary; mode?: "learner" | "tutor" }) {
@@ -132,14 +143,23 @@ function CalendarAction({data,mode,storageKey:key}: { data: SessionSummary; mode
         return;
       }
       setBlocked(false);
-      await saveOnce(key, () => SecureStore.getItemAsync(key), () => writeEvent(key,data,mode),
+      let savedName = "";
+      await saveOnce(key, () => SecureStore.getItemAsync(key), async () => {
+        const result = await writeEvent(key, data, mode);
+        if (result && result.includes("|")) {
+          const [id, name] = result.split("|", 2);
+          savedName = name;
+          return id;
+        }
+        return result;
+      },
         async id => {
           await SecureStore.setItemAsync(key,id);
           await SecureStore.deleteItemAsync(key+".pending").catch(()=>undefined);
         });
       if (!mounted.current) return;
       setSaved(true);
-      showToast({ type: "success", title: "Đã lưu vào Lịch" });
+      showToast({ type: "success", title: savedName ? `Đã lưu vào lịch "${savedName}"` : "Đã lưu vào Lịch" });
     } catch (error) {
       if (!mounted.current) return;
       if (error instanceof Error && error.message === "calendar-cancelled") return;
