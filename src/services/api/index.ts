@@ -48,6 +48,7 @@ import { clearSessionTokens, getStoredUserId, saveSessionTokens } from "./tokenS
 function mapAppealTypeToBackend(reason: AppealType): string {
   if (reason === "tutor_absent" || reason === "learner_absent") return "no_show";
   if (reason === "gps_error") return "gps_error";
+  if (reason === "missed_check_out") return "missed_check_out";
   if (reason === "incorrect_review") return "fake_review";
   return "checkin_error";
 }
@@ -60,7 +61,10 @@ function isTutorSetup(input: UpdateTutorProfileInput): input is TutorSetupInput 
   return "area" in input && "slots" in input;
 }
 
-export function createApiServices(rawBaseUrl?: string): Services {
+export function createApiServices(
+  rawBaseUrl?: string,
+  options?: { getActiveMode?: () => ActiveMode },
+): Services {
   const baseUrl = (rawBaseUrl ?? "").trim().replace(/\/+$/, "");
   if (!baseUrl) {
     throw new Error("Chưa cấu hình EXPO_PUBLIC_API_URL cho NearEdu. Vui lòng kiểm tra file .env.");
@@ -925,31 +929,76 @@ export function createApiServices(rawBaseUrl?: string): Services {
     chat: {
       async resolve(target) {
         const uid = (await getStoredUserId()) ?? "";
+        const viewerMode: ActiveMode = options?.getActiveMode?.() ?? "learner";
         if ("tutorId" in target) {
-          const tRes = await apiFetch<BackendTutorDto>(baseUrl, `/tutors/${encodeURIComponent(target.tutorId)}`);
+          const [tRes, threadsRes] = await Promise.all([
+            apiFetch<BackendTutorDto>(baseUrl, `/tutors/${encodeURIComponent(target.tutorId)}`),
+            apiFetch<{ items: { partner_id: number; last_message?: string; last_message_at?: string | null; last_sender_id?: number | null; unread_count?: number }[] }>(baseUrl, "/chat/threads?role=learner"),
+          ]);
           if (!tRes.ok) return tRes;
-          const conv = mapConversation(uid, tRes.data.user_id, tRes.data.full_name, tRes.data.avatar_url, tRes.data.is_verified);
-          return { ok: true, data: { context: { participants: conv.participants }, matches: [] } };
+          const existing = threadsRes.ok
+            ? threadsRes.data.items.find((t) => t.partner_id === tRes.data.user_id)
+            : undefined;
+          const conv = mapConversation(
+            uid,
+            tRes.data.user_id,
+            tRes.data.full_name,
+            tRes.data.avatar_url,
+            tRes.data.is_verified,
+            existing?.last_message,
+            existing?.last_message_at,
+            existing?.unread_count ?? 0,
+            "learner",
+            { tutorProfileId: tRes.data.id, lastSenderId: existing?.last_sender_id },
+          );
+          return {
+            ok: true,
+            data: { context: { participants: conv.participants }, matches: existing ? [conv] : [] },
+          };
         }
         const bRes = await apiFetch<BackendBookingDto>(baseUrl, `/bookings/${encodeURIComponent(target.bookingId)}`);
         if (!bRes.ok) return bRes;
-        const conv = mapConversation(uid, bRes.data.tutor.user_id, bRes.data.tutor.full_name, undefined, bRes.data.tutor.is_verified);
-        return { ok: true, data: { context: { participants: conv.participants, subjectName: bRes.data.subject }, matches: [] } };
+        const asTutor = bRes.data.viewer_role === "tutor" || viewerMode === "tutor";
+        const partnerId = asTutor ? bRes.data.learner.id : bRes.data.tutor.user_id;
+        const partnerName = asTutor ? bRes.data.learner.full_name : bRes.data.tutor.full_name;
+        const conv = mapConversation(
+          uid,
+          partnerId,
+          partnerName,
+          undefined,
+          asTutor ? undefined : bRes.data.tutor.is_verified,
+          undefined,
+          undefined,
+          0,
+          asTutor ? "tutor" : "learner",
+          {
+            tutorProfileId: asTutor ? undefined : bRes.data.tutor.profile_id,
+            learnerReputation: asTutor ? bRes.data.learner.reputation_display : undefined,
+            subjectName: bRes.data.subject,
+          },
+        );
+        return {
+          ok: true,
+          data: { context: { participants: conv.participants, subjectName: bRes.data.subject }, matches: [conv] },
+        };
       },
 
       async listSaved(params) {
-        const q = params.query?.trim() ? `?q=${encodeURIComponent(params.query.trim())}` : "";
+        const search = new URLSearchParams({ role: params.mode });
+        if (params.query?.trim()) search.set("q", params.query.trim());
         const res = await apiFetch<{
           items: {
             partner_id: number;
             partner_name: string;
             partner_avatar_url?: string | null;
             partner_is_verified: boolean;
+            partner_learner_reputation_display?: string | null;
             last_message: string;
+            last_sender_id?: number | null;
             last_message_at?: string | null;
             unread_count: number;
           }[];
-        }>(baseUrl, `/chat/threads${q}`);
+        }>(baseUrl, `/chat/threads?${search.toString()}`);
         if (!res.ok) return res;
         const uid = (await getStoredUserId()) ?? "";
         const items: Conversation[] = res.data.items.map((t) =>
@@ -962,31 +1011,86 @@ export function createApiServices(rawBaseUrl?: string): Services {
             t.last_message,
             t.last_message_at,
             t.unread_count,
+            params.mode,
+            {
+              lastSenderId: t.last_sender_id,
+              learnerReputation: t.partner_learner_reputation_display,
+            },
           ),
         );
         const totalUnread = items.reduce((sum, item) => sum + item.unreadCount, 0);
         return { ok: true, data: { ...wrapPage(items), totalUnread } };
       },
 
-      async getConversation(conversationId) {
+      async getConversation(conversationId, mode) {
         const uid = (await getStoredUserId()) ?? "";
-        const res = await apiFetch<{ partner: { id: number; full_name: string } }>(
-          baseUrl,
-          `/chat/threads/${encodeURIComponent(conversationId)}/messages`,
-        );
+        const res = await apiFetch<{
+          partner: {
+            id: number;
+            full_name: string;
+            avatar_url?: string | null;
+            is_verified?: boolean;
+            tutor_profile_id?: number | null;
+            learner_reputation_display?: string | null;
+          };
+          upcoming_booking?: {
+            booking_id: number;
+            subject: string;
+            start_at?: string;
+            end_at?: string;
+            learner_id?: number;
+            tutor_profile_id?: number;
+            location_label?: string;
+          } | null;
+        }>(baseUrl, `/chat/threads/${encodeURIComponent(conversationId)}/messages`);
         if (!res.ok) return res;
+        const ub = res.data.upcoming_booking;
+        const upcomingSession =
+          ub && ub.start_at && ub.end_at
+            ? {
+                sessionId: String(ub.booking_id),
+                mode: (ub.learner_id === Number(uid) ? "learner" : "tutor") as ActiveMode,
+                learnerId: String(ub.learner_id ?? ""),
+                tutorId: String(ub.tutor_profile_id ?? ""),
+                subjectId: ub.subject,
+                state: "confirmed" as const,
+                startAt: ub.start_at,
+                endAt: ub.end_at,
+                locationLabel: ub.location_label,
+              }
+            : null;
         return {
           ok: true,
-          data: mapConversation(uid, res.data.partner.id, res.data.partner.full_name),
+          data: mapConversation(
+            uid,
+            res.data.partner.id,
+            res.data.partner.full_name,
+            res.data.partner.avatar_url,
+            res.data.partner.is_verified,
+            undefined,
+            undefined,
+            0,
+            mode,
+            {
+              tutorProfileId: res.data.partner.tutor_profile_id,
+              learnerReputation: res.data.partner.learner_reputation_display,
+              upcomingSession,
+            },
+          ),
         };
       },
 
-      async listMessages(conversationId) {
+      async listMessages(conversationId, params) {
+        type RawMsg = { id: number; sender_id: number; content: string; is_read?: boolean; created_at: string };
         const res = await apiFetch<{
-          items: { id: number; sender_id: number; content: string; is_read: boolean; created_at: string }[];
+          messages?: RawMsg[];
+          items?: RawMsg[];
         }>(baseUrl, `/chat/threads/${encodeURIComponent(conversationId)}/messages`);
         if (!res.ok) return res;
-        return { ok: true, data: wrapPage(res.data.items.map((m) => mapMessage(conversationId, m))) };
+        const raw = res.data.messages ?? res.data.items ?? [];
+        const mapped = raw.map((m) => mapMessage(conversationId, m));
+        if (params?.newestFirst) mapped.reverse();
+        return { ok: true, data: wrapPage(mapped) };
       },
 
       async sendText(input) {
@@ -999,22 +1103,27 @@ export function createApiServices(rawBaseUrl?: string): Services {
           } else {
             const bRes = await apiFetch<BackendBookingDto>(baseUrl, `/bookings/${encodeURIComponent(input.target.bookingId)}`);
             if (!bRes.ok) return bRes;
-            partnerId = String(bRes.data.tutor.user_id);
+            partnerId = String(bRes.data.viewer_role === "tutor" ? bRes.data.learner.id : bRes.data.tutor.user_id);
           }
         }
-        const res = await apiFetch<{
-          message: { id: number; sender_id: number; content: string; is_read: boolean; created_at: string };
-        }>(baseUrl, `/chat/threads/${encodeURIComponent(partnerId ?? "")}/messages`, {
-          method: "POST",
-          body: { content: input.text.trim() },
-        });
+        type RawMsg = { id: number; sender_id: number; content: string; is_read?: boolean; created_at: string };
+        const res = await apiFetch<RawMsg & { message?: RawMsg }>(
+          baseUrl,
+          `/chat/threads/${encodeURIComponent(partnerId ?? "")}/messages`,
+          {
+            method: "POST",
+            body: { content: input.text.trim() },
+          },
+        );
         if (!res.ok) return res;
-        return { ok: true, data: mapMessage(partnerId ?? "", res.data.message) };
+        const raw = res.data.message ?? res.data;
+        return { ok: true, data: mapMessage(partnerId ?? "", raw) };
       },
 
       async markRead(input) {
         const uid = (await getStoredUserId()) ?? "";
-        return { ok: true, data: mapConversation(uid, Number(input.conversationId), "") };
+        const viewerMode: ActiveMode = options?.getActiveMode?.() ?? "learner";
+        return { ok: true, data: mapConversation(uid, Number(input.conversationId), "", undefined, undefined, undefined, undefined, 0, viewerMode) };
       },
     },
 

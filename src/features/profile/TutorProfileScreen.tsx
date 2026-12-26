@@ -40,7 +40,9 @@ function Identity({ account, tutor, verification }: TutorProfileData) {
     </View>}
     {(!tutor?.activatedAt || !verified) && <View>
       {rejected && <Text style={s.warning}>Chưa được duyệt. {verification.rejectionReason}</Text>}
-      <Pressable accessibilityRole="button" style={s.action} onPress={() => router.push("/tutor-setup")}>
+      <Pressable accessibilityRole="button" style={s.action} onPress={() =>
+        router.push(tutor?.activatedAt ? "/tutor-setup?section=verification" : "/tutor-setup")
+      }>
         <Text style={s.link}>{!tutor?.activatedAt ? "Hoàn thiện hồ sơ gia sư" :
           pending ? "Xem minh chứng đang chờ duyệt" :
           rejected ? "Gửi lại minh chứng" : "Chưa xác minh · Gửi minh chứng"}</Text>

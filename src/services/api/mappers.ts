@@ -9,6 +9,7 @@ import type {
   AvailableTimeSlot,
   BookingRequest,
   Conversation,
+  ConversationParticipant,
   LearnerLesson,
   LearnerProfile,
   Message,
@@ -22,6 +23,7 @@ import type {
   TutorReview,
   TutorSummary,
   TutorVerification,
+  UpcomingSessionBanner,
 } from "@/types/domain";
 import type { ActiveMode } from "@/shared/navigation/types";
 
@@ -169,6 +171,7 @@ export interface BackendTutorDto {
 
 export interface BackendBookingDto {
   id: number;
+  viewer_role?: ActiveMode;
   subject: string;
   lesson_date: string;
   start_time: string;
@@ -504,9 +507,11 @@ export function mapAppeal(a: BackendAppealDto): Appeal {
       ? a.reporter_role === "learner" ? "tutor_absent" : "learner_absent"
       : a.appeal_type === "gps_error"
         ? "gps_error"
-        : a.appeal_type === "fake_review"
-          ? "incorrect_review"
-          : "missed_check_in";
+        : a.appeal_type === "missed_check_out"
+          ? "missed_check_out"
+          : a.appeal_type === "fake_review"
+            ? "incorrect_review"
+            : "missed_check_in";
   const base = {
     id: String(a.id),
     version: "1",
@@ -567,22 +572,41 @@ export function mapConversation(
   lastMessage?: string,
   lastMessageAt?: string | null,
   unreadCount = 0,
+  viewerMode: ActiveMode = "learner",
+  opts?: {
+    lastSenderId?: number | null;
+    tutorProfileId?: number | null;
+    learnerReputation?: string | null;
+    subjectName?: string | null;
+    upcomingSession?: UpcomingSessionBanner | null;
+  },
 ): Conversation {
+  const repScore = opts?.learnerReputation
+    ? parseFloat(opts.learnerReputation.replace(",", ".")) || 5
+    : undefined;
+  const selfParticipant: ConversationParticipant = { userId: currentUserId, displayName: "Bạn" };
+  const partnerParticipant: ConversationParticipant = {
+    userId: String(partnerId),
+    displayName: partnerName,
+    avatarUrl: partnerAvatar ?? undefined,
+    verified: partnerVerified,
+    ...(opts?.tutorProfileId ? { tutorId: String(opts.tutorProfileId) } : {}),
+    ...(repScore !== undefined
+      ? { learnerReputation: mapReputation(String(partnerId), "learner", repScore, currentVnMonth()) }
+      : {}),
+  };
+  const participants: readonly [ConversationParticipant, ConversationParticipant] =
+    viewerMode === "tutor" ? [partnerParticipant, selfParticipant] : [selfParticipant, partnerParticipant];
   return {
     id: String(partnerId),
     version: "1",
-    participants: [
-      { userId: currentUserId, displayName: "Bạn" },
-      {
-        userId: String(partnerId),
-        displayName: partnerName,
-        avatarUrl: partnerAvatar ?? undefined,
-        verified: partnerVerified,
-      },
-    ],
+    participants,
+    ...(opts?.subjectName ? { subjectName: opts.subjectName } : {}),
+    ...(opts?.lastSenderId ? { lastSenderId: String(opts.lastSenderId) } : {}),
     lastMessageText: lastMessage || undefined,
     lastMessageAt: lastMessageAt ?? undefined,
     unreadCount,
+    ...(opts?.upcomingSession ? { upcomingSession: opts.upcomingSession } : {}),
   };
 }
 
@@ -590,7 +614,7 @@ export function mapMessage(conversationId: string, m: {
   id: number;
   sender_id: number;
   content: string;
-  is_read: boolean;
+  is_read?: boolean;
   created_at: string;
 }): Message {
   return {
@@ -600,7 +624,7 @@ export function mapMessage(conversationId: string, m: {
     senderId: String(m.sender_id),
     text: m.content,
     sentAt: m.created_at,
-    status: m.is_read ? "read" : "sent",
+    status: m.is_read === false ? "sent" : "read",
   };
 }
 

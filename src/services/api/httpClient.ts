@@ -32,7 +32,7 @@ function mapStatusToCode(status: number, message: string): ServiceErrorCode {
     if (low.includes("trùng") || low.includes("lịch")) return "SLOT_CONFLICT";
     return "DUPLICATE_BOOKING";
   }
-  if (status === 400 || status === 422) {
+  if (status === 400 || status === 413 || status === 422) {
     if (low.includes("cách điểm hẹn") || low.includes("200m")) return "OUT_OF_RANGE";
     if (low.includes("chưa tới giờ") || low.includes("chờ đủ")) return "TOO_EARLY";
     if (low.includes("đánh giá") && low.includes("đã")) return "ALREADY_REVIEWED";

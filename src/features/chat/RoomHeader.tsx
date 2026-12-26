@@ -22,8 +22,8 @@ export function RoomHeader({data,back}:{data?:ChatContext;back:()=>void}) {
   return <>
     <SafeAreaView edges={["top","left","right"]} style={tutor ? s.dark : s.light}>
       <View style={s.row}>
-        <IconButton accessibilityLabel="Quay lại" onPress={back} style={[s.back,tutor && s.darkBack]}
-          icon={<Ionicons name="arrow-back" size={20} color={ink} />} />
+        <IconButton accessibilityLabel="Quay lại" onPress={back}
+          icon={<Ionicons name="arrow-back" size={spacing.lg} color={ink} />} />
         {other && <Avatar size={38} light name={other.displayName} uri={other.avatarUrl} />}
         <View style={s.body}>
           <View style={s.nameRow}>
@@ -50,7 +50,6 @@ export function RoomHeader({data,back}:{data?:ChatContext;back:()=>void}) {
 const useStyles = makeStyles(colors => StyleSheet.create({
   dark:{backgroundColor:colors.secondaryAction},light:{backgroundColor:colors.surface},
   row:{flexDirection:"row",alignItems:"center",paddingHorizontal:spacing.smPlus,paddingVertical:spacing.sm,gap:spacing.sm},
-  back:{borderWidth:1,borderColor:colors.border},darkBack:{borderColor:colors.white+"44",backgroundColor:colors.white+"18"},
   body:{flex:1,gap:2},nameRow:{flexDirection:"row",alignItems:"center",gap:3},
   name:{fontSize:typography.fontSize.sm,fontWeight:"700",flexShrink:1},
   note:{color:colors.textSecondary,fontSize:typography.fontSize.xs},white:{color: colors.onAction},

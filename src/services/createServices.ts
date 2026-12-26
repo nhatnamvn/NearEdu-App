@@ -46,5 +46,5 @@ export async function createServices(options: { onMutation?: (operation:string) 
     throw new Error("Chưa cấu hình EXPO_PUBLIC_API_URL cho NearEdu. Không thể khởi tạo dịch vụ thật.");
   }
   const api: typeof import("./api") = require("./api");
-  return api.createApiServices(apiUrl);
+  return api.createApiServices(apiUrl, options);
 }

@@ -33,12 +33,15 @@ export function usePhotoPicker() {
         setError(camera ? "Cần quyền máy ảnh để chụp ảnh." : "Cần quyền thư viện để chọn ảnh.");
         return;
       }
-      const result = camera ? await Picker.launchCameraAsync({ mediaTypes: ["images"] }) :
-        await Picker.launchImageLibraryAsync({ mediaTypes: ["images"], allowsMultipleSelection: limit > 1, selectionLimit: limit });
+      const result = camera ? await Picker.launchCameraAsync({ mediaTypes: ["images"], quality: 0.65 }) :
+        await Picker.launchImageLibraryAsync({ mediaTypes: ["images"], allowsMultipleSelection: limit > 1, selectionLimit: limit, quality: 0.65 });
       if (result.canceled) return;
       if (!result.assets.length || result.assets.some(asset => !asset.uri || (asset.type && asset.type !== "image") ||
         (asset.mimeType && !asset.mimeType.startsWith("image/")) || asset.fileSize === 0)) {
         return setError("Tệp không phải ảnh hợp lệ.");
+      }
+      if (result.assets.some(asset => typeof asset.fileSize === "number" && asset.fileSize > 5 * 1024 * 1024)) {
+        return setError("Ảnh vượt quá dung lượng tối đa 5MB. Vui lòng chọn ảnh nhẹ hơn.");
       }
       const added = result.assets.map(asset => ({ localUri: asset.uri, source }));
       if (added.length > limit) return setError("Bạn chỉ có thể thêm " + limit + " ảnh.");
