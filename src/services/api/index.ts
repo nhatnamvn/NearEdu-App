@@ -28,6 +28,7 @@ import {
   mapMessage,
   mapNotification,
   mapReputation,
+  mapSessionReview,
   mapSessionSummary,
   mapTeachingRequest,
   mapTutorPublicProfile,
@@ -868,19 +869,12 @@ export function createApiServices(
       },
 
       async getReview(reviewId) {
-        return {
-          ok: true,
-          data: {
-            id: reviewId,
-            version: "1",
-            sessionId: "",
-            learnerId: "",
-            tutorId: "",
-            stars: 5,
-            createdAt: new Date().toISOString(),
-            canAppeal: true,
-          },
-        };
+        const res = await apiFetch<NonNullable<BackendBookingDto["review"]>>(
+          baseUrl,
+          `/bookings/reviews/${encodeURIComponent(reviewId)}`,
+        );
+        if (!res.ok) return res;
+        return { ok: true, data: mapSessionReview(res.data) };
       },
 
       async listTutorReviews(tutorId) {
@@ -1056,7 +1050,7 @@ export function createApiServices(
             tutor_profile_id?: number;
             location_label?: string;
           } | null;
-        }>(baseUrl, `/chat/threads/${encodeURIComponent(conversationId)}/messages`);
+        }>(baseUrl, `/chat/threads/${encodeURIComponent(conversationId)}/messages?role=${encodeURIComponent(mode)}`);
         if (!res.ok) return res;
         const ub = res.data.upcoming_booking;
         const upcomingSession =
@@ -1096,10 +1090,11 @@ export function createApiServices(
 
       async listMessages(conversationId, params) {
         type RawMsg = { id: number; sender_id: number; content: string; is_read?: boolean; created_at: string };
+        const viewerMode: ActiveMode = options?.getActiveMode?.() ?? "learner";
         const res = await apiFetch<{
           messages?: RawMsg[];
           items?: RawMsg[];
-        }>(baseUrl, `/chat/threads/${encodeURIComponent(conversationId)}/messages`);
+        }>(baseUrl, `/chat/threads/${encodeURIComponent(conversationId)}/messages?role=${encodeURIComponent(viewerMode)}`);
         if (!res.ok) return res;
         const raw = res.data.messages ?? res.data.items ?? [];
         const mapped = raw.map((m) => mapMessage(conversationId, m));

@@ -27,7 +27,7 @@ export function TutorVerificationSection({ current, photo, picker, change }: Pro
   }
   const savedUri = current?.documents?.[0]?.authorizedUri || current?.documents?.[0]?.localUri;
   return <Card style={s.card}>
-    <Text style={s.title}>Thẻ sinh viên / Bằng cấp</Text>
+    <Text style={s.title}>Minh chứng</Text>
     {current?.status === "approved" ? <>
       <View style={s.row}><Badge variant="success" label="Đã xác minh tích xanh" /></View>
       {!!savedUri && <View style={s.row}>

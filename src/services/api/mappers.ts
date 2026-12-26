@@ -14,6 +14,7 @@ import type {
   LearnerProfile,
   Message,
   ReputationSummary,
+  Review,
   SessionDisplayStatus,
   SessionStatus,
   SessionSummary,
@@ -193,11 +194,23 @@ export interface BackendBookingDto {
   checked_out_at?: string | null;
   is_reviewed: boolean;
   can_review: boolean;
+  review?: {
+    id: number;
+    booking_id: number;
+    learner_id: number;
+    tutor_profile_id: number;
+    rating: number;
+    chips?: string[];
+    comment: string;
+    can_appeal: boolean;
+    created_at: string;
+  } | null;
   my_appeals?: {
     id: number;
     appeal_type: string;
     reporter_id?: number;
     reporter_role?: ActiveMode;
+    review_id?: number | null;
     reason: string;
     status: "pending" | "approved" | "rejected";
     admin_note?: string | null;
@@ -214,6 +227,7 @@ export interface BackendAppealDto {
   appeal_type: string;
   reporter_id?: number;
   reporter_role: ActiveMode;
+  review_id?: number | null;
   reason: string;
   evidence_urls: string[];
   status: "pending" | "approved" | "rejected";
@@ -383,6 +397,20 @@ export function mapSessionState(raw: string): SessionStatus {
   return "confirmed";
 }
 
+export function mapSessionReview(r: NonNullable<BackendBookingDto["review"]>): Review {
+  return {
+    id: String(r.id),
+    version: "1",
+    sessionId: String(r.booking_id),
+    learnerId: String(r.learner_id),
+    tutorId: String(r.tutor_profile_id),
+    stars: Math.min(5, Math.max(1, r.rating)) as Review["stars"],
+    comment: r.comment || undefined,
+    canAppeal: r.can_appeal,
+    createdAt: r.created_at,
+  };
+}
+
 export function mapSessionSummary(
   b: BackendBookingDto,
   viewerMode: ActiveMode,
@@ -428,13 +456,18 @@ export function mapSessionSummary(
   const reportAfter = openForSelf && selfCheckedIn && !selfCheckedOut
     ? shiftIsoMinutes(waitingBase, 10)
     : undefined;
-  const myAppeals = (b.my_appeals ?? []).map((a) => ({
-    id: String(a.id),
-    reason: mapBackendAppealReason(a.appeal_type, a.reporter_role ?? viewerMode),
-    status: a.status,
-    decisionReason: a.admin_note ?? undefined,
-    submittedAt: a.created_at,
-  }));
+  const myAppeals = (b.my_appeals ?? []).map((a) => {
+    const reason = mapBackendAppealReason(a.appeal_type, a.reporter_role ?? viewerMode);
+    const reviewId = a.review_id ?? (reason === "incorrect_review" ? b.review?.id : undefined);
+    return {
+      id: String(a.id),
+      reason,
+      ...(reviewId ? { reviewId: String(reviewId) } : {}),
+      status: a.status,
+      decisionReason: a.admin_note ?? undefined,
+      submittedAt: a.created_at,
+    };
+  });
   const activeAppealReasons = new Set(
     myAppeals
       .filter((a) => a.status === "pending" || a.status === "approved")
@@ -482,16 +515,17 @@ export function mapSessionSummary(
     checkOutClosesAt,
     reportAfter,
     appealReasons,
-    canAppeal: appealReasons.length > 0 || canReportAbsence,
+    canAppeal: appealReasons.length > 0 || canReportAbsence || Boolean(viewerMode === "tutor" && b.review?.can_appeal),
     submitDeadlineAt,
     canReportAbsence,
     calendarSaved: b.calendar_saved,
     canCancel: active && !selfCheckedIn && nowIso <= checkOutClosesAt,
     canCheckIn: openForSelf && !selfCheckedIn && nowIso >= checkInOpensAt && nowIso <= checkOutClosesAt,
     canCheckOut: openForSelf && selfCheckedIn && !selfCheckedOut && nowIso >= checkOutOpensAt && nowIso <= checkOutClosesAt,
+    review: b.review ? mapSessionReview(b.review) : undefined,
     reviewEligibility: viewerMode === "learner"
       ? b.is_reviewed
-        ? { isReviewed: true, canReview: false }
+        ? { isReviewed: true, canReview: false, ...(b.review ? { reviewId: String(b.review.id) } : {}) }
         : { isReviewed: false, canReview: b.can_review }
       : undefined,
   };
@@ -566,7 +600,7 @@ export function mapAppeal(a: BackendAppealDto): Appeal {
     decisionReason: a.admin_note ?? undefined,
   };
   return reason === "incorrect_review"
-    ? { ...base, reason, reviewId: "" }
+    ? { ...base, reason, reviewId: a.review_id ? String(a.review_id) : "" }
     : { ...base, reason };
 }
 
@@ -622,13 +656,15 @@ export function mapConversation(
     ? parseFloat(opts.learnerReputation.replace(",", ".")) || 5
     : undefined;
   const selfParticipant: ConversationParticipant = { userId: currentUserId, displayName: "Bạn" };
+  const isTutorViewer = viewerMode === "tutor";
   const partnerParticipant: ConversationParticipant = {
     userId: String(partnerId),
     displayName: partnerName,
     avatarUrl: partnerAvatar ?? undefined,
-    verified: partnerVerified,
-    ...(opts?.tutorProfileId ? { tutorId: String(opts.tutorProfileId) } : {}),
-    ...(repScore !== undefined
+    // In Tutor mode, the counterparty is ALWAYS a Learner -> never expose Tutor verification badge or tutorId!
+    verified: isTutorViewer ? false : partnerVerified,
+    ...(!isTutorViewer && opts?.tutorProfileId ? { tutorId: String(opts.tutorProfileId) } : {}),
+    ...(isTutorViewer && repScore !== undefined
       ? { learnerReputation: mapReputation(String(partnerId), "learner", repScore, currentVnMonth()) }
       : {}),
   };

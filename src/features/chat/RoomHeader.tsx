@@ -28,9 +28,13 @@ export function RoomHeader({data,back}:{data?:ChatContext;back:()=>void}) {
         <View style={s.body}>
           <View style={s.nameRow}>
             <Text accessibilityRole="header" style={[s.name,{color:ink}]} numberOfLines={2}>{other?.displayName ?? "Tin nhắn"}</Text>
-            {other?.verified && <Ionicons name="checkmark-circle" size={15} color={colors.primary} accessibilityLabel="Đã xác minh" />}
+            {!tutor && other?.verified && <Ionicons name="checkmark-circle" size={15} color={colors.primary} accessibilityLabel="Đã xác minh" />}
           </View>
-          {!!data?.subjectName && <Text numberOfLines={1} style={[s.note,tutor && s.white]}>{data.subjectName}</Text>}
+          {(tutor || !!data?.subjectName) && (
+            <Text numberOfLines={1} style={[s.note,tutor && s.white]}>
+              {tutor ? `Học viên${data?.subjectName ? ` · ${data.subjectName}` : ""}` : data?.subjectName}
+            </Text>
+          )}
         </View>
         {tutor && other?.learnerReputation && <Text style={s.score}>Uy tín HV: {scoreLabel(other.learnerReputation.score)}</Text>}
         {!tutor && tutorId && <Pressable accessibilityRole="button" style={s.profile}
