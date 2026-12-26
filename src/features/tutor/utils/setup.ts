@@ -3,6 +3,7 @@ import type { ServiceResponse } from "../../../types/common";
 import type { Account, Subject, TutorProfile, PublicLocation, TutorSetupInput, TutorVerification,
   VerificationPhoto, WeeklyAvailability } from "../../../types/domain";
 import { teachingArea, compareSlots, rateAllowed, slotIssue, subjectsAllowed, type Interval } from "../../../services/tutorRules";
+import { shortDate, timeRange } from "./tutorDetail";
 import { collectPages } from "../../discovery/utils/filters";
 import { formatVnd } from "../../discovery/utils/format";
 import { isLocalPhoto } from "../../../services/evidence";
@@ -96,4 +97,80 @@ export const clockLabel = (minute: number) =>
 
 export function selectPhoto(current: VerificationPhoto | undefined, chosen: VerificationPhoto | undefined) {
   return chosen ?? current;
+}
+
+export type AvailabilityConflictItem = {
+  id: string;
+  kind: "confirmed" | "pending";
+  summary: string;
+};
+
+function vnIntervalMinutes(startAt: string, endAt: string): { weekday: Interval["weekday"]; startMinute: number; endMinute: number } | null {
+  const startMs = Date.parse(startAt);
+  const endMs = Date.parse(endAt);
+  if (!Number.isFinite(startMs) || !Number.isFinite(endMs) || endMs <= startMs) return null;
+  const offset = 7 * 3600000;
+  const startVn = new Date(startMs + offset);
+  const endVn = new Date(endMs + offset);
+  const jsDay = startVn.getUTCDay();
+  const weekday = (jsDay === 0 ? 7 : jsDay) as Interval["weekday"];
+  const startMinute = startVn.getUTCHours() * 60 + startVn.getUTCMinutes();
+  let endMinute = endVn.getUTCHours() * 60 + endVn.getUTCMinutes();
+  if (endMinute === 0) endMinute = 1440;
+  return { weekday, startMinute, endMinute };
+}
+
+export function findAvailabilityConflicts(
+  nextSlots: readonly Interval[],
+  sessions: readonly {
+    id: string;
+    state: string;
+    myStatus?: string;
+    subjectName?: string;
+    participants: readonly { userId: string; mode: string; displayName: string }[];
+    booking: { learnerId: string; startAt: string; endAt: string };
+  }[],
+  requests: readonly {
+    id: string;
+    status: string;
+    subjectName: string;
+    startAt: string;
+    endAt: string;
+    learner: { displayName: string };
+  }[],
+  nowMs = Date.now(),
+): AvailabilityConflictItem[] {
+  const isCovered = (startAt: string, endAt: string) => {
+    const target = vnIntervalMinutes(startAt, endAt);
+    if (!target) return true;
+    return nextSlots.some(
+      (s) => s.weekday === target.weekday && s.startMinute <= target.startMinute && s.endMinute >= target.endMinute,
+    );
+  };
+  const conflicts: AvailabilityConflictItem[] = [];
+  for (const s of sessions) {
+    const active = s.myStatus === "upcoming" || s.myStatus === "in_progress" || s.state === "confirmed";
+    if (!active || Date.parse(s.booking.endAt) <= nowMs) continue;
+    if (!isCovered(s.booking.startAt, s.booking.endAt)) {
+      const learnerName = s.participants.find((p) => p.mode === "learner")?.displayName || "Học viên";
+      const dateLabel = shortDate(new Date(Date.parse(s.booking.startAt) + 7 * 3600000).toISOString().slice(0, 10));
+      conflicts.push({
+        id: `session-${s.id}`,
+        kind: "confirmed",
+        summary: `• [Đã nhận] ${s.subjectName || "Buổi dạy"} · ${learnerName} (${timeRange(s.booking)}, ${dateLabel})`,
+      });
+    }
+  }
+  for (const r of requests) {
+    if (r.status !== "pending" || Date.parse(r.endAt) <= nowMs) continue;
+    if (!isCovered(r.startAt, r.endAt)) {
+      const dateLabel = shortDate(new Date(Date.parse(r.startAt) + 7 * 3600000).toISOString().slice(0, 10));
+      conflicts.push({
+        id: `request-${r.id}`,
+        kind: "pending",
+        summary: `• [Chờ duyệt] ${r.subjectName} · ${r.learner.displayName} (${timeRange(r)}, ${dateLabel})`,
+      });
+    }
+  }
+  return conflicts;
 }

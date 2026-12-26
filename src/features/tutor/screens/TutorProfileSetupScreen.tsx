@@ -128,6 +128,10 @@ export default function TutorProfileSetupScreen() {
         </View>}
       </>}
     </ScreenContainer>
+    <ConfirmDialog visible={!!form.slotWarning} title="Có lịch nằm ngoài khung giờ mới"
+      message={form.slotWarning ?? ""}
+      onCancel={form.cancelSlotWarning} cancelLabel="Quay lại sửa"
+      confirmLabel="Vẫn lưu lịch mới" loading={busy} onConfirm={form.confirmSlotWarning} />
     <ConfirmDialog visible={form.discard} title="Bỏ thay đổi?" message={editing ?
       "Thông tin chưa lưu sẽ bị mất." : "Bạn sẽ quay lại Học viên và mất thông tin chưa lưu."}
       onCancel={form.cancelDiscard} cancelLabel="Ở lại" destructive confirmLabel="Rời đi" onConfirm={form.leave} />
