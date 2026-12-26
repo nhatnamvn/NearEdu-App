@@ -1,12 +1,12 @@
 import type { ServiceError, ServiceErrorCode, ServiceResult } from "@/types/common";
 import { clearSessionTokens, getAccessToken } from "./tokenStore";
 
-const REQUEST_TIMEOUT_MS = 90000;
+const REQUEST_TIMEOUT_MS = 45000;
 const RETRYABLE_GATEWAY_STATUSES = new Set([502, 503, 504]);
 
-async function wakeServer(baseUrl: string): Promise<void> {
+async function wakeServer(baseUrl: string, timeoutMs = 45000): Promise<void> {
   const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), 35000);
+  const timer = setTimeout(() => controller.abort(), timeoutMs);
   try {
     await fetch(`${baseUrl}/health`, { method: "GET", signal: controller.signal });
   } catch {
@@ -82,57 +82,83 @@ async function uploadFormDataXhrOnce<T>(
 ): Promise<{ result: ServiceResult<T>; transient: boolean }> {
   return new Promise((resolve) => {
     const xhr = new XMLHttpRequest();
+    let settled = false;
+    const finish = (outcome: { result: ServiceResult<T>; transient: boolean }) => {
+      if (settled) return;
+      settled = true;
+      clearTimeout(safetyTimer);
+      resolve(outcome);
+    };
+    const safetyTimer = setTimeout(() => {
+      finish({
+        transient: true,
+        result: apiError("NETWORK_ERROR", "Máy chủ phản hồi chậm. Vui lòng thử lại sau giây lát.", true),
+      });
+      try {
+        xhr.abort();
+      } catch {
+        // Ignore abort errors on already-closed XHR.
+      }
+    }, REQUEST_TIMEOUT_MS + 3000);
+
     xhr.open(method, url, true);
     xhr.timeout = REQUEST_TIMEOUT_MS;
     Object.entries(headers).forEach(([key, value]) => {
       xhr.setRequestHeader(key, value);
     });
     xhr.onload = async () => {
-      let data: unknown = null;
-      const contentType = xhr.getResponseHeader("content-type") ?? "";
-      const raw = xhr.responseText ?? "";
-      const trimmed = raw.trim();
-      if (contentType.includes("application/json") || trimmed.startsWith("{") || trimmed.startsWith("[")) {
-        try {
-          data = JSON.parse(raw);
-        } catch {
-          data = null;
+      try {
+        let data: unknown = null;
+        const contentType = xhr.getResponseHeader("content-type") ?? "";
+        const raw = xhr.responseText ?? "";
+        const trimmed = raw.trim();
+        if (contentType.includes("application/json") || trimmed.startsWith("{") || trimmed.startsWith("[")) {
+          try {
+            data = JSON.parse(raw);
+          } catch {
+            data = null;
+          }
         }
-      }
-      if (xhr.status === 0) {
-        const nativeDetail = typeof __DEV__ !== "undefined" && __DEV__
-          ? String((xhr as { _response?: unknown })._response ?? "").trim()
-          : "";
-        resolve({
+        if (xhr.status === 0) {
+          const nativeDetail = typeof __DEV__ !== "undefined" && __DEV__
+            ? String((xhr as { _response?: unknown })._response ?? "").trim()
+            : "";
+          finish({
+            transient: true,
+            result: apiError(
+              "NETWORK_ERROR",
+              nativeDetail
+                ? `Không kết nối được máy chủ NearEdu (${nativeDetail}).`
+                : "Không kết nối được máy chủ NearEdu. Vui lòng kiểm tra mạng.",
+              true,
+            ),
+          });
+          return;
+        }
+        if (xhr.status < 200 || xhr.status >= 300) {
+          const message = extractMessage(data, xhr.status);
+          if (auth && xhr.status === 401) {
+            await clearSessionTokens().catch(() => undefined);
+          }
+          finish({
+            transient: RETRYABLE_GATEWAY_STATUSES.has(xhr.status),
+            result: apiError(mapStatusToCode(xhr.status, message), message, xhr.status >= 500),
+          });
+          return;
+        }
+        finish({ transient: false, result: { ok: true, data: data as T } });
+      } catch {
+        finish({
           transient: true,
-          result: apiError(
-            "NETWORK_ERROR",
-            nativeDetail
-              ? `Không kết nối được máy chủ NearEdu (${nativeDetail}).`
-              : "Không kết nối được máy chủ NearEdu. Vui lòng kiểm tra mạng.",
-            true,
-          ),
+          result: apiError("NETWORK_ERROR", "Không kết nối được máy chủ NearEdu. Vui lòng kiểm tra mạng.", true),
         });
-        return;
       }
-      if (xhr.status < 200 || xhr.status >= 300) {
-        const message = extractMessage(data, xhr.status);
-        if (auth && xhr.status === 401) {
-          await clearSessionTokens().catch(() => undefined);
-        }
-        resolve({
-          transient: RETRYABLE_GATEWAY_STATUSES.has(xhr.status),
-          result: apiError(mapStatusToCode(xhr.status, message), message, xhr.status >= 500),
-        });
-        return;
-      }
-      resolve({ transient: false, result: { ok: true, data: data as T } });
     };
     xhr.onerror = () => {
       const nativeDetail = typeof __DEV__ !== "undefined" && __DEV__
         ? String((xhr as { _response?: unknown })._response ?? "").trim()
         : "";
-      resolve({
+      finish({
         transient: true,
         result: apiError(
           "NETWORK_ERROR",
@@ -144,18 +170,25 @@ async function uploadFormDataXhrOnce<T>(
       });
     };
     xhr.ontimeout = () => {
-      resolve({
+      finish({
         transient: true,
         result: apiError("NETWORK_ERROR", "Máy chủ phản hồi chậm. Vui lòng thử lại sau giây lát.", true),
       });
     };
     xhr.onabort = () => {
-      resolve({
+      finish({
         transient: false,
         result: apiError("NETWORK_ERROR", "Yêu cầu tải lên đã bị hủy. Vui lòng thử lại.", true),
       });
     };
-    xhr.send(formData as unknown as XMLHttpRequestBodyInit);
+    try {
+      xhr.send(formData as unknown as XMLHttpRequestBodyInit);
+    } catch {
+      finish({
+        transient: true,
+        result: apiError("NETWORK_ERROR", "Không thể gửi tệp lên máy chủ. Vui lòng thử lại.", true),
+      });
+    }
   });
 }
 
@@ -236,15 +269,17 @@ export async function apiFetch<T>(
   // Expo SDK 58's WinterCG fetch throws "Unsupported FormDataPart implementation" for RN { uri } file parts;
   // React Native's XMLHttpRequest delegates FormData directly to native OkHttp/NSURLSession.
   if (formData && typeof XMLHttpRequest !== "undefined") {
+    await wakeServer(baseUrl, 45000);
     const first = await uploadFormDataXhrOnce<T>(`${baseUrl}${path}`, method, headers, resolveForm()!, auth);
     if (!first.transient) return first.result;
-    await wakeServer(baseUrl);
+    await wakeServer(baseUrl, 25000);
     const second = await uploadFormDataXhrOnce<T>(`${baseUrl}${path}`, method, headers, resolveForm()!, auth);
     return second.result;
   }
 
   let payload: BodyInit | undefined;
   if (formData) {
+    await wakeServer(baseUrl, 45000);
     payload = resolveForm();
   } else if (body !== undefined) {
     headers["Content-Type"] = "application/json";
@@ -253,7 +288,7 @@ export async function apiFetch<T>(
 
   const first = await fetchJsonOnce<T>(`${baseUrl}${path}`, method, headers, payload, auth);
   if (!first.transient) return first.result;
-  await wakeServer(baseUrl);
+  await wakeServer(baseUrl, 25000);
   const retryPayload = formData ? resolveForm() : payload;
   const second = await fetchJsonOnce<T>(`${baseUrl}${path}`, method, headers, retryPayload, auth);
   return second.result;
