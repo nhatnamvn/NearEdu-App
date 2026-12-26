@@ -19,7 +19,7 @@ export function ConversationRow({ item, open }: { item: Conversation; open: () =
     <View style={s.body}>
       <View style={s.row}>
         <Text style={[s.name, unread && s.bold]} numberOfLines={1}>{other.displayName}</Text>
-        {mode === "learner" && other.verified && <Ionicons name="checkmark-circle" accessibilityLabel="Đã xác minh" color={colors.primary} size={16} />}
+        {mode === "learner" && other.verified && <Ionicons name="checkmark-circle" accessibilityLabel="Đã xác minh" color={colors.success} size={16} />}
         <View style={s.fill} />
         {item.lastMessageAt && <Text style={[s.small, unread && s.blue]}>{day === "Hôm nay" ? clock(item.lastMessageAt) : day}</Text>}
       </View>
