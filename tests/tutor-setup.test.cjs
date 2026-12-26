@@ -293,3 +293,35 @@ test("A11 TC06,08,65,76,77,90 · approved edit, expired session, stale form and 
   await fails(x.api.profile.saveTutorProfile(setupInput(d,draft,"stale")),"INVALID_STATE");
   x.verify();
 });
+
+
+test("A12 · availability edit detects future confirmed and pending booking conflicts",()=>{
+  const {findAvailabilityConflicts}=require("../src/features/tutor/utils/setup");
+  const now=Date.parse("2026-12-26T10:00:00+07:00");
+  // 2026-12-27 is Sunday (weekday 7), 08:00-09:30 -> 480..570
+  const sunConfirmed={
+    id:"s1",state:"confirmed",myStatus:"upcoming",subjectName:"Giải tích 1",
+    participants:[{userId:"u1",mode:"learner",displayName:"Lê Thu Hà"}],
+    booking:{learnerId:"u1",startAt:"2026-12-27T08:00:00+07:00",endAt:"2026-12-27T09:30:00+07:00"},
+  };
+  // Past session on 2026-12-25 should be ignored
+  const pastSession={
+    ...sunConfirmed,id:"s0",
+    booking:{learnerId:"u1",startAt:"2026-12-25T08:00:00+07:00",endAt:"2026-12-25T09:30:00+07:00"},
+  };
+  // Pending request on Monday 2026-12-28 (weekday 1), 18:00-19:30 -> 1080..1170
+  const monPending={
+    id:"r1",status:"pending",subjectName:"Python",
+    startAt:"2026-12-28T18:00:00+07:00",endAt:"2026-12-28T19:30:00+07:00",
+    learner:{displayName:"Minh Anh"},
+  };
+  // Covered if weekday 7 (480..600) and weekday 1 (1080..1200) exist
+  assert.equal(findAvailabilityConflicts([slot(480,600,7),slot(1080,1200,1)],[sunConfirmed,pastSession],[monPending],now).length,0);
+  // Deleting Sunday and shrinking Monday to 18:30-20:00 flags both!
+  const conflicts=findAvailabilityConflicts([slot(1110,1200,1)],[sunConfirmed,pastSession],[monPending],now);
+  assert.equal(conflicts.length,2);
+  assert.equal(conflicts[0].kind,"confirmed");
+  assert.match(conflicts[0].summary,/Lê Thu Hà/);
+  assert.equal(conflicts[1].kind,"pending");
+  assert.match(conflicts[1].summary,/Minh Anh/);
+});

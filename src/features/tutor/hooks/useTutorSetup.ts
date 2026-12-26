@@ -7,7 +7,7 @@ import { runOnce } from "@/features/auth/utils/runOnce";
 import { profileError } from "@/features/profile/useCurrentProfile";
 import { useToast } from "@/shared/components";
 import { canReadPhotos, usePhotoPicker } from "@/shared/hooks/usePhotoPicker";
-import { initialDraft, loadSetup, setupInput, validateSetup, type SetupData, type SetupDraft } from "../utils/setup";
+import { findAvailabilityConflicts, initialDraft, loadSetup, setupInput, validateSetup, type SetupData, type SetupDraft } from "../utils/setup";
 
 export type SetupSection = "all" | "profile" | "availability" | "verification";
 
@@ -23,6 +23,7 @@ export function useTutorSetup(sectionParam?: string) {
   const [errors, setErrors] = useState<Partial<ReturnType<typeof validateSetup>>>({});
   const [saving, setSaving] = useState(false);
   const [discard, setDiscard] = useState(false);
+  const [slotWarning, setSlotWarning] = useState<{ message: string; reveal: (key: string) => void }>();
   const [activated, setActivated] = useState(false);
   const picker = usePhotoPicker();
   const alive = useRef(false);
@@ -63,6 +64,7 @@ export function useTutorSetup(sectionParam?: string) {
 
   function change(patch: Partial<SetupDraft>) {
     request.current = null;
+    setSlotWarning(undefined);
     setDraft(old => old && { ...old, ...patch });
     setError("");
     setErrors(old => ({ ...old, ...Object.fromEntries(Object.keys(patch).map(key => [key, undefined])) }));
@@ -87,7 +89,7 @@ export function useTutorSetup(sectionParam?: string) {
     return () => listener.remove();
   });
 
-  function submit(reveal: (key: string) => void) {
+  function submit(reveal: (key: string) => void, skipConflictCheck = false) {
     if (!draft || !data || busy) return;
     Keyboard.dismiss();
     const allIssues = validateSetup(draft, data.subjects);
@@ -113,6 +115,36 @@ export function useTutorSetup(sectionParam?: string) {
       setSaving(true);
       setError("");
       try {
+        const slotsChanged = JSON.stringify(initialDraft(data).slots) !== JSON.stringify(draft.slots);
+        if (!skipConflictCheck && editing && data.tutor && (section === "availability" || section === "all") && slotsChanged) {
+          const [upcomingRes, pendingRes] = await Promise.all([
+            api.session.getMySessions({ mode: "tutor", group: "upcoming", limit: 50 }),
+            api.booking.getIncomingRequests({ limit: 50 }),
+          ]);
+          if (!alive.current) return;
+          if (!upcomingRes.ok) {
+            setError(profileError(upcomingRes.error, "Chưa kiểm tra được lịch đã đặt. Vui lòng thử lại."));
+            return;
+          }
+          if (!pendingRes.ok) {
+            setError(profileError(pendingRes.error, "Chưa kiểm tra được lịch đã đặt. Vui lòng thử lại."));
+            return;
+          }
+          const conflicts = findAvailabilityConflicts(draft.slots, upcomingRes.data.items, pendingRes.data.items);
+          if (conflicts.length > 0) {
+            setSlotWarning({
+              reveal,
+              message: [
+                "Bạn đang có lịch sắp tới nằm ngoài khung giờ vừa chỉnh:",
+                "",
+                ...conflicts.map((c) => c.summary),
+                "",
+                "Lịch rảnh mới chỉ áp dụng cho lượt đặt mới; các buổi đã nhận vẫn giữ nguyên (nếu không dạy được, bạn cần vào chi tiết buổi học để hủy riêng). Bạn vẫn muốn lưu lịch mới chứ?",
+              ].join("\n"),
+            });
+            return;
+          }
+        }
         if (section === "verification") {
           const picked = draft.photo;
           if (!picked || !data.tutor) {
@@ -198,6 +230,14 @@ export function useTutorSetup(sectionParam?: string) {
   }
 
   const reload = useCallback(() => retry(n => n + 1), []);
+  function confirmSlotWarning() {
+    const target = slotWarning;
+    setSlotWarning(undefined);
+    if (target) submit(target.reveal, true);
+  }
   return { data, draft, change, errors, error, failure, editing, section, busy, dirty, picker, back, submit, reload,
-    leave, discard, cancelDiscard: () => setDiscard(false) };
+    leave, discard, cancelDiscard: () => setDiscard(false),
+    slotWarning: slotWarning?.message,
+    cancelSlotWarning: () => setSlotWarning(undefined),
+    confirmSlotWarning };
 }

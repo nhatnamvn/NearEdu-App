@@ -16,6 +16,7 @@ export function isSessionOverdue(
 }
 
 export function sessionBadge(s: SessionSummary) {
+  if (s.rejected) return { label: "Đã từ chối", variant: "neutral" } as const;
   switch (s.myStatus ?? s.state) {
     case "cancelled": return { label: "Đã hủy", variant: "danger" } as const;
     case "absence_confirmed": return { label: s.absentMode === "learner" ? "Bạn vắng mặt" : "Gia sư vắng mặt", variant: "warning" } as const;
