@@ -87,13 +87,22 @@ async function uploadFormDataXhr<T>(
         }
       }
       if (xhr.status === 0) {
-        resolve(apiError("NETWORK_ERROR", "Không kết nối được máy chủ NearEdu. Vui lòng kiểm tra mạng.", true));
+        const nativeDetail = typeof __DEV__ !== "undefined" && __DEV__
+          ? String((xhr as { _response?: unknown })._response ?? "").trim()
+          : "";
+        resolve(apiError(
+          "NETWORK_ERROR",
+          nativeDetail
+            ? `Không kết nối được máy chủ NearEdu (${nativeDetail}).`
+            : "Không kết nối được máy chủ NearEdu. Vui lòng kiểm tra mạng.",
+          true,
+        ));
         return;
       }
       if (xhr.status < 200 || xhr.status >= 300) {
         const message = extractMessage(data, xhr.status);
         if (auth && xhr.status === 401) {
-          await clearSessionTokens();
+          await clearSessionTokens().catch(() => undefined);
         }
         resolve(apiError(mapStatusToCode(xhr.status, message), message, xhr.status >= 500));
         return;
@@ -101,7 +110,16 @@ async function uploadFormDataXhr<T>(
       resolve({ ok: true, data: data as T });
     };
     xhr.onerror = () => {
-      resolve(apiError("NETWORK_ERROR", "Không kết nối được máy chủ NearEdu. Vui lòng kiểm tra mạng.", true));
+      const nativeDetail = typeof __DEV__ !== "undefined" && __DEV__
+        ? String((xhr as { _response?: unknown })._response ?? "").trim()
+        : "";
+      resolve(apiError(
+        "NETWORK_ERROR",
+        nativeDetail
+          ? `Không kết nối được máy chủ NearEdu (${nativeDetail}).`
+          : "Không kết nối được máy chủ NearEdu. Vui lòng kiểm tra mạng.",
+        true,
+      ));
     };
     xhr.ontimeout = () => {
       resolve(apiError("NETWORK_ERROR", "Máy chủ phản hồi chậm. Vui lòng thử lại sau giây lát.", true));
@@ -169,11 +187,16 @@ export async function apiFetch<T>(
     return { ok: true, data: data as T };
   } catch (err) {
     const isTimeout = err instanceof Error && err.name === "AbortError";
+    const errDetail = typeof __DEV__ !== "undefined" && __DEV__ && err instanceof Error && !isTimeout
+      ? err.message
+      : "";
     return apiError(
       "NETWORK_ERROR",
       isTimeout
         ? "Máy chủ phản hồi chậm. Vui lòng thử lại sau giây lát."
-        : "Không kết nối được máy chủ NearEdu. Vui lòng kiểm tra mạng.",
+        : errDetail
+          ? `Không kết nối được máy chủ NearEdu (${errDetail}).`
+          : "Không kết nối được máy chủ NearEdu. Vui lòng kiểm tra mạng.",
       true,
     );
   } finally {
