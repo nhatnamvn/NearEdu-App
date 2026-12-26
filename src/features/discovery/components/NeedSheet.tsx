@@ -1,3 +1,4 @@
+import { useMockServices } from "@/config/environment";
 import { makeStyles, useColors } from "@/shared/theme/ThemeProvider";
 import { useRef, useState } from "react";
 import Ionicons from "@expo/vector-icons/Ionicons";
@@ -24,7 +25,7 @@ export function NeedSheet({ initial = "", submit, close }: {
       leadingIcon={<Ionicons name="sparkles" size={18} color={colors.white} />} />}>
     <Input multiline textAlignVertical="top" value={text} onChangeText={change} style={s.input}
       label="Bạn muốn học gì?" placeholder="Mô tả môn học, thời gian và học phí mong muốn…" />
-    <Text style={s.note}>Tìm trong khu vực và bộ lọc hiện tại.{__DEV__ ? " Gợi ý được mô phỏng theo các ví dụ dưới đây." : ""}</Text>
+    <Text style={s.note}>Tìm trong khu vực và bộ lọc hiện tại.{useMockServices() ? " Gợi ý được mô phỏng theo các ví dụ dưới đây." : ""}</Text>
     <View style={s.samples}>
       <Text style={s.title}>Thử một nhu cầu mẫu</Text>
       {examples.map(sample => <Pressable accessibilityRole="button" style={s.example} key={sample}
