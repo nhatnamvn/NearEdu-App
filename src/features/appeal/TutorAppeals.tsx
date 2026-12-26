@@ -54,7 +54,7 @@ export function TutorAppeals({ data }: { data: SessionSummary }) {
   const [selected, select] = useState<string>();
   return <>
     {data.myAppeals?.map(a => <Card style={s.card} key={a.id}>
-      <Text style={s.title}>{reasonLabels[a.reason]}</Text>
+      <Text style={s.title}>Đã gửi kháng cáo · {reasonLabels[a.reason]}</Text>
       <View style={s.badge}><Badge label={appealStatus[a.status]}
         variant={a.status === "pending" ? "warning" : a.status === "approved" ? "success" : "danger"} /></View>
       {!!a.decisionReason && <Text style={s.body}>{a.decisionReason}</Text>}

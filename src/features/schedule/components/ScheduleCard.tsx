@@ -5,6 +5,7 @@ import { Pressable, StyleSheet, Text, View } from "react-native";
 import { Avatar, Badge, Button, Card } from "@/shared/components";
 import { spacing, typography } from "@/shared/theme";
 import { formatVnd } from "@/features/discovery/utils/format";
+import { appealStatus, reasonLabels } from "@/features/appeal/reasons";
 import type { LearnerLesson, ScheduleTab } from "@/types/domain";
 import { actions, status, when } from "../utils/schedule";
 
@@ -76,12 +77,14 @@ export function ScheduleCard({ row, tab, now, navigation, withdraw, review }: Pr
       <Avatar name={tutor.displayName} uri={tutor.avatarUrl} size={38} />
       <Text style={s.name}>{tutor.displayName}</Text>
       {tutor.verified && <Ionicons name="checkmark-circle" accessibilityLabel="Đã xác thực" size={17} color={colors.success} />}
-      <Ionicons style={s.next} name="chevron-forward" size={16} color={colors.textSecondary} />
     </Pressable>
     <View style={s.details}>
       <LessonFacts row={row} now={now} showNote={tab === "pending"} />
       {!!badge.hint && <Text style={s.hint}>{badge.hint}</Text>}
-      {!!session?.appealStatus && <Info icon="flag-outline" text={(session.absentMode ? "Báo vắng · " : "Kháng cáo · ") + appealLabels[session.appealStatus]} />}
+      {session?.myAppeals?.length ? session.myAppeals.map(a => (
+        <Info key={a.id} icon="flag-outline"
+          text={`Đã gửi kháng cáo (${reasonLabels[a.reason]}) · ${appealStatus[a.status]}`} />
+      )) : !!session?.appealStatus && <Info icon="flag-outline" text={(session.absentMode ? "Báo vắng · " : "Kháng cáo · ") + appealLabels[session.appealStatus]} />}
     </View>
     <View style={s.actions}>
       {allowed.withdraw && <Button title="Rút yêu cầu" variant="outline" style={[s.action, s.danger]}
@@ -111,7 +114,6 @@ const useStyles = makeStyles(colors => StyleSheet.create({
   title: { fontWeight: "700", fontSize: typography.fontSize.lg, color: colors.text, maxWidth: "100%" },
   teacher: { flexDirection: "row", alignItems: "center", gap: spacing.sm, minHeight: 44 },
   name: { fontWeight: "600", fontSize: typography.fontSize.md, color: colors.text, flexShrink: 1 },
-  next: { marginLeft: "auto" },
   details: { gap: spacing.sm },
   info: { flexDirection: "row", alignItems: "flex-start", gap: spacing.sm },
   text: { flex: 1, fontSize: typography.fontSize.sm, color: colors.text, lineHeight: 19 },
