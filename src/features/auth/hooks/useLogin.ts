@@ -19,7 +19,7 @@ export function useLogin() {
         await saveAfterLogin();
         return { ok: true, data: result.data.activeMode ?? "learner" };
       });
-      if (error) form.setErrors({ password: loginError(error) });
+      if (error) form.setErrors({ form: loginError(error) });
     });
   }
   return { ...form, email, setEmail, rememberEmail, toggleRememberEmail, password, setPassword, submit };
