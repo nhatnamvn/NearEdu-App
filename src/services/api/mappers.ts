@@ -417,10 +417,13 @@ export function mapSessionSummary(
   viewerMode: ActiveMode,
 ): SessionSummary {
   const booking = mapBookingRequest(b);
-  const nowIso = new Date().toISOString();
+  const nowMs = Date.now();
+  const nowIso = new Date(nowMs).toISOString();
+  const toMs = (iso: string) => Date.parse(iso);
+  const startMs = toMs(booking.startAt);
   const state = mapSessionState(b.status);
   const checkInOpensAt = shiftIsoMinutes(booking.startAt, -10);
-  const checkOutOpensAt = booking.endAt;
+  const checkOutOpensAt = shiftIsoMinutes(booking.endAt, 0);
   const checkOutClosesAt = shiftIsoMinutes(booking.endAt, 10);
   const active = b.status === "confirmed";
   const selfCheckedIn = Boolean(b.checked_in_at);
@@ -428,7 +431,7 @@ export function mapSessionSummary(
   const openForSelf =
     b.status !== "rejected" && b.status !== "withdrawn" && (active || (b.status === "completed" && !selfCheckedOut));
   const freeCancellationUntil = shiftIsoMinutes(booking.startAt, -5 * 60);
-  const lateCancellation = nowIso > freeCancellationUntil;
+  const lateCancellation = nowMs > toMs(freeCancellationUntil);
   const hasCancellation = b.status === "cancel_requested" || b.status.startsWith("cancelled");
   const cancellation = hasCancellation && b.cancel_requested_by
     ? {
@@ -451,7 +454,7 @@ export function mapSessionSummary(
   const otherId = viewerMode === "learner" ? String(b.tutor.user_id) : String(b.learner.id);
   const myStatus: SessionDisplayStatus = selfCheckedOut
     ? "completed"
-    : openForSelf && nowIso >= booking.startAt
+    : openForSelf && nowMs >= startMs
       ? "in_progress"
       : openForSelf || state === "confirmed"
         ? "upcoming"
@@ -472,7 +475,7 @@ export function mapSessionSummary(
     status: b.status === "completed" ? "checked_out" : "not_checked_in",
   };
 
-  const waitingBase = b.checked_in_at && b.checked_in_at > booking.startAt
+  const waitingBase = b.checked_in_at && toMs(b.checked_in_at) > startMs
     ? b.checked_in_at
     : booking.startAt;
   const reportAfter = openForSelf && selfCheckedIn && !selfCheckedOut
@@ -496,10 +499,10 @@ export function mapSessionSummary(
       .map((a) => a.reason),
   );
   const absenceReason: AppealType = viewerMode === "tutor" ? "learner_absent" : "tutor_absent";
-  const canReportAbsence = Boolean(reportAfter && nowIso >= reportAfter && !activeAppealReasons.has(absenceReason));
+  const canReportAbsence = Boolean(reportAfter && nowMs >= toMs(reportAfter) && !activeAppealReasons.has(absenceReason));
   const submitDeadlineAt = shiftIsoMinutes(booking.endAt, 24 * 60);
   const appealReasons: AppealType[] = [];
-  if (openForSelf && !selfCheckedOut && nowIso >= checkInOpensAt && nowIso <= submitDeadlineAt) {
+  if (openForSelf && !selfCheckedOut && nowMs >= toMs(checkInOpensAt) && nowMs <= toMs(submitDeadlineAt)) {
     const technical: AppealType[] = [selfCheckedIn ? "missed_check_out" : "missed_check_in", "gps_error"];
     for (const reason of technical) {
       if (!activeAppealReasons.has(reason)) appealReasons.push(reason);
@@ -510,7 +513,7 @@ export function mapSessionSummary(
     id: String(b.id),
     bookingId: String(b.id),
     version: "1",
-    state: openForSelf && nowIso >= booking.startAt ? "in_progress" : state,
+    state: openForSelf && nowMs >= startMs ? "in_progress" : state,
     subjectName: b.subject,
     booking: {
       learnerId: booking.learnerId,
@@ -546,9 +549,9 @@ export function mapSessionSummary(
     submitDeadlineAt,
     canReportAbsence,
     calendarSaved: b.calendar_saved,
-    canCancel: active && !selfCheckedIn && nowIso <= checkOutClosesAt,
-    canCheckIn: openForSelf && !selfCheckedIn && nowIso >= checkInOpensAt && nowIso <= checkOutClosesAt,
-    canCheckOut: openForSelf && selfCheckedIn && !selfCheckedOut && nowIso >= checkOutOpensAt && nowIso <= checkOutClosesAt,
+    canCancel: active && !selfCheckedIn && nowMs <= toMs(checkOutClosesAt),
+    canCheckIn: openForSelf && !selfCheckedIn && nowMs >= toMs(checkInOpensAt) && nowMs <= toMs(checkOutClosesAt),
+    canCheckOut: openForSelf && selfCheckedIn && !selfCheckedOut && nowMs >= toMs(checkOutOpensAt) && nowMs <= toMs(checkOutClosesAt),
     review: b.review ? mapSessionReview(b.review) : undefined,
     reviewEligibility: viewerMode === "learner"
       ? b.is_reviewed

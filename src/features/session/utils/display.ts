@@ -22,11 +22,16 @@ export function sessionBadge(s: SessionSummary) {
     case "absence_confirmed": return { label: s.absentMode === "learner" ? "Bạn vắng mặt" : "Gia sư vắng mặt", variant: "warning" } as const;
     case "ended_for_absence": return { label: "Đã báo vắng mặt", variant: "warning" } as const;
     case "completed": return { label: "Đã hoàn thành", variant: "success" } as const;
-    case "in_progress": return isSessionOverdue(s)
-      ? { label: "Đang xử lý", variant: "warning" } as const
-      : { label: "Đang diễn ra", variant: "primary" } as const;
-    default: return isSessionOverdue(s)
-      ? { label: "Đang xử lý", variant: "warning" } as const
-      : { label: "Đã xác nhận", variant: "success" } as const;
+    case "in_progress":
+    default: {
+      if (isSessionOverdue(s)) return { label: "Đang xử lý", variant: "warning" } as const;
+      if (s.canCheckOut) return { label: "Chờ hoàn tất", variant: "warning" } as const;
+      if (s.attendance.find(a => a.userId === s.booking.learnerId)?.status === "checked_in") {
+        return { label: "Đã check-in", variant: "primary" } as const;
+      }
+      return s.myStatus === "in_progress"
+        ? { label: "Đang diễn ra", variant: "primary" } as const
+        : { label: "Đã xác nhận", variant: "success" } as const;
+    }
   }
 }

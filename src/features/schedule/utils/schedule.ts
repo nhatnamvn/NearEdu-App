@@ -51,8 +51,8 @@ export function status(row: LearnerLesson, now: number) {
             : "Đã qua giờ học nhưng chưa điểm danh.",
         } as const;
       }
-      if (s.myStatus === "in_progress") return { label: "Đang diễn ra", variant: "primary",
-        hint: s.attendance.status === "checked_in" ? "Bạn đã check-in." : undefined } as const;
+      if (s.attendance.status === "checked_in") return { label: "Đã check-in", variant: "primary" } as const;
+      if (s.myStatus === "in_progress") return { label: "Đang diễn ra", variant: "primary" } as const;
       return { label: "Đã xác nhận", variant: "success" } as const;
   }
 }
