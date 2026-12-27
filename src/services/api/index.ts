@@ -382,9 +382,13 @@ export function createApiServices(
         if (!res.ok) return res;
 
         if (isTutorSetup(input) && input.photo?.localUri) {
-          const form = new FormData();
-          appendImageToFormData(form, "file", input.photo.localUri);
-          const up = await apiFetch(baseUrl, "/tutors/me/verification", { method: "POST", formData: form });
+          const uri = input.photo.localUri;
+          const buildForm = () => {
+            const form = new FormData();
+            appendImageToFormData(form, "file", uri);
+            return form;
+          };
+          const up = await apiFetch(baseUrl, "/tutors/me/verification", { method: "POST", formData: buildForm });
           if (!up.ok) return up;
         }
 

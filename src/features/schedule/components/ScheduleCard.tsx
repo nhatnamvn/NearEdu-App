@@ -6,6 +6,7 @@ import { Avatar, Badge, Button, Card } from "@/shared/components";
 import { spacing, typography } from "@/shared/theme";
 import { formatVnd } from "@/features/discovery/utils/format";
 import { appealStatus, reasonLabels } from "@/features/appeal/reasons";
+import { stamp } from "@/features/session/utils/display";
 import type { LearnerLesson, ScheduleTab } from "@/types/domain";
 import { actions, status, when } from "../utils/schedule";
 
@@ -80,6 +81,14 @@ export function ScheduleCard({ row, tab, now, navigation, withdraw, review }: Pr
     </Pressable>
     <View style={s.details}>
       <LessonFacts row={row} now={now} showNote={tab === "pending"} />
+      {!!session?.attendance.checkedInAt && (
+        <Text style={{ color: colors.successDark }}>
+          ✓ Đã check-in lúc {stamp(session.attendance.checkedInAt, row.startAt)}
+          {session.myStatus === "completed" && session.attendance.checkedOutAt
+            ? " · Check-out " + stamp(session.attendance.checkedOutAt, row.startAt)
+            : ""}
+        </Text>
+      )}
       {!!badge.hint && <Text style={s.hint}>{badge.hint}</Text>}
       {!!session?.cancellationReason && <Info icon="chatbox-ellipses-outline" text={"Lý do hủy: " + session.cancellationReason} />}
       {session?.myAppeals?.length ? session.myAppeals.map(a => (
@@ -100,8 +109,6 @@ export function ScheduleCard({ row, tab, now, navigation, withdraw, review }: Pr
         onPress={() => allowed.review && review(allowed.review)} />}
       {!!allowed.reviewed && session && <Button title={"Xem đánh giá (" + allowed.reviewed + "★)"} variant="ghost"
         style={s.action} labelStyle={s.reviewed} onPress={() => review(session.id)} />}
-      {allowed.appeal && <Button title="Kháng cáo" variant="outline" style={s.action} labelStyle={s.buttonText}
-        onPress={() => allowed.appeal && navigation.appeal(allowed.appeal)} />}
       {allowed.explore && <Button title="Tìm gia sư khác" variant="outline" labelStyle={s.buttonText} onPress={navigation.explore} />}
     </View>
     {tab === "history" && session && <Button title="Xem chi tiết" variant="ghost" labelStyle={s.buttonText}

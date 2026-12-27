@@ -11,9 +11,11 @@ import { ConversationRow } from "@/features/chat/ConversationRow";
 import { RoomHeader } from "@/features/chat/RoomHeader";
 import { NeedSheet } from "@/features/discovery/components/NeedSheet";
 import { TutorCard } from "@/features/discovery/components/TutorCard";
+import { ScheduleCard } from "@/features/schedule/components/ScheduleCard";
 import TutorProfileScreen from "@/features/profile/TutorProfileScreen";
 import { AttendancePanel } from "@/features/session/components/AttendancePanel";
 import { apiFetch } from "@/services/api/httpClient";
+import { mapLearnerLesson, mapSessionSummary } from "@/services/api/mappers";
 import { createServices, type Services } from "@/services";
 import { ToastProvider } from "@/shared/components";
 import { ActiveModeProvider } from "@/shared/providers/ActiveModeProvider";
@@ -523,5 +525,118 @@ describe("NearEdu React Native UI Happy Path & Critical Components (Jest + RNTL)
       globalThis.fetch = originalFetch;
       globalThis.XMLHttpRequest = originalXhr;
     }
+  });
+
+  test("mapSessionSummary unlocks check-out and in_progress accurately across UTC vs +07:00 boundaries", () => {
+    jest.useFakeTimers();
+    try {
+      // 2026-12-27 10:02:00+07:00 === 2026-12-27T03:02:00.000Z
+      jest.setSystemTime(new Date("2026-12-27T03:02:00.000Z"));
+      const dto = {
+        id: 9,
+        viewer_role: "learner" as const,
+        subject: "Giải tích 1",
+        lesson_date: "2026-12-27",
+        start_time: "09:00",
+        end_time: "10:00",
+        duration_hours: 1,
+        hourly_rate: 150000,
+        total_fee: 150000,
+        location_label: "Thư viện UIT",
+        location_lat: 10.87,
+        location_lng: 106.8,
+        note: "",
+        status: "confirmed",
+        calendar_saved: false,
+        checked_in_at: "2026-12-27T02:13:40+00:00",
+        checked_out_at: null,
+        is_reviewed: false,
+        can_review: false,
+        my_appeals: [],
+        learner: { id: 11, full_name: "Nguyễn Gia Khang", reputation_display: "5/5" },
+        tutor: { profile_id: 4, user_id: 9, full_name: "Lưu Nhật Nam", is_verified: true },
+        created_at: "2026-12-27T01:00:00+00:00",
+      };
+
+      const mapped = mapSessionSummary(dto, "learner");
+      expect(mapped.myStatus).toBe("in_progress");
+      expect(mapped.state).toBe("in_progress");
+      expect(mapped.canCheckIn).toBe(false);
+      expect(mapped.canCheckOut).toBe(true);
+      expect(mapped.checkOutOpensAt).toBe("2026-12-27T03:00:00.000Z");
+
+      // Also verify before 10:00 (09:15 VN = 02:15Z): checked in -> learner lesson stays upcoming with checked_in
+      jest.setSystemTime(new Date("2026-12-27T02:15:00.000Z"));
+      const lessonBeforeEnd = mapLearnerLesson(dto);
+      expect(lessonBeforeEnd.session?.canCheckOut).toBe(false);
+      expect(lessonBeforeEnd.session?.attendance.status).toBe("checked_in");
+    } finally {
+      jest.useRealTimers();
+    }
+  });
+
+  test("ScheduleCard shows Đã check-in + check-in time and hides Kháng cáo button on Learner upcoming tab", async () => {
+    const view = await render(
+      <Providers>
+        <ScheduleCard
+          row={{
+            id: "9",
+            version: "1",
+            learnerId: "11",
+            tutorId: "4",
+            subjectId: "Giải tích 1",
+            subjectName: "Giải tích 1",
+            startAt: "2026-12-27T09:00:00+07:00",
+            endAt: "2026-12-27T10:00:00+07:00",
+            durationMinutes: 60,
+            meetingPlace: { label: "Thư viện UIT", point: { latitude: 10.87, longitude: 106.8 } },
+            rateSnapshotVnd: 150000,
+            quotedVnd: 150000,
+            status: "accepted",
+            createdAt: "2026-12-27T01:00:00Z",
+            canAccept: false,
+            canReject: false,
+            canWithdraw: false,
+            tutor: { displayName: "Lưu Nhật Nam", verified: true },
+            session: {
+              id: "9",
+              state: "in_progress",
+              myStatus: "in_progress",
+              canCheckIn: false,
+              canCheckOut: false,
+              canAppeal: true,
+              checkInOpensAt: "2026-12-27T01:50:00.000Z",
+              checkOutOpensAt: "2026-12-27T03:00:00.000Z",
+              checkOutClosesAt: "2026-12-27T03:10:00.000Z",
+              serverNow: "2026-12-27T02:15:00.000Z",
+              attendance: {
+                version: "1",
+                sessionId: "9",
+                userId: "11",
+                status: "checked_in",
+                checkedInAt: "2026-12-27T02:13:40.000Z",
+              },
+            },
+          }}
+          tab="upcoming"
+          now={Date.parse("2026-12-27T02:15:00.000Z")}
+          navigation={{
+            explore: jest.fn(),
+            detail: jest.fn(),
+            appeal: jest.fn(),
+            profile: jest.fn(),
+            rebook: jest.fn(),
+          }}
+          withdraw={jest.fn()}
+          review={jest.fn()}
+        />
+      </Providers>,
+    );
+
+    expect(await view.findByText("Đã check-in")).toBeTruthy();
+    expect(view.getByText("✓ Đã check-in lúc 09:13")).toBeTruthy();
+    expect(view.getByRole("button", { name: "Nhắn tin" })).toBeTruthy();
+    expect(view.getByRole("button", { name: "Xem chi tiết" })).toBeTruthy();
+    expect(view.queryByRole("button", { name: "Kháng cáo" })).toBeNull();
   });
 });
