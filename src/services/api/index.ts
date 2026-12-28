@@ -1127,12 +1127,13 @@ export function createApiServices(
           }
         }
         type RawMsg = { id: number; sender_id: number; content: string; is_read?: boolean; created_at: string };
+        const viewerMode: ActiveMode = options?.getActiveMode?.() ?? "learner";
         const res = await apiFetch<RawMsg & { message?: RawMsg }>(
           baseUrl,
           `/chat/threads/${encodeURIComponent(partnerId ?? "")}/messages`,
           {
             method: "POST",
-            body: { content: input.text.trim() },
+            body: { content: input.text.trim(), sender_role: viewerMode },
           },
         );
         if (!res.ok) return res;
