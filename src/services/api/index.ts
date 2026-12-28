@@ -3,6 +3,7 @@ import type { Services } from "../createServices";
 import type { OwnTutorProfile } from "../contracts";
 import type {
   AppealType,
+  AttendanceReminder,
   Conversation,
   LearnerLesson,
   ScheduleTab,
@@ -65,12 +66,15 @@ function isTutorSetup(input: UpdateTutorProfileInput): input is TutorSetupInput 
 
 export function createApiServices(
   rawBaseUrl?: string,
-  options?: { getActiveMode?: () => ActiveMode },
+  options?: { onMutation?: (operation: string) => void; getActiveMode?: () => ActiveMode },
 ): Services {
   const baseUrl = (rawBaseUrl ?? "").trim().replace(/\/+$/, "");
   if (!baseUrl) {
     throw new Error("Chưa cấu hình EXPO_PUBLIC_API_URL cho NearEdu. Vui lòng kiểm tra file .env.");
   }
+  const emit = (operation: string) => {
+    options?.onMutation?.(operation);
+  };
 
   // Short-lived in-memory context for OTP challenge -> verify flow & tutor profile caching
   const challengePhone = new Map<string, { phone: string; purpose: "registration" | "password_reset"; mode: ActiveMode }>();
@@ -670,6 +674,7 @@ export function createApiServices(
         );
         if (!res.ok) return res;
         const booking = mapBookingRequest(res.data.booking);
+        emit("booking.accept");
         return {
           ok: true,
           data: {
@@ -686,6 +691,7 @@ export function createApiServices(
           { method: "POST", body: { reason: input.reason.trim() } },
         );
         if (!res.ok) return res;
+        emit("booking.reject");
         return { ok: true, data: mapBookingRequest(res.data.booking) };
       },
 
@@ -696,6 +702,7 @@ export function createApiServices(
           { method: "POST", body: { reason: "Học viên rút yêu cầu đặt lịch" } },
         );
         if (!res.ok) return res;
+        emit("booking.withdraw");
         return { ok: true, data: mapBookingRequest(res.data.booking) };
       },
     },
@@ -734,6 +741,7 @@ export function createApiServices(
           { method: "POST", body: { reason: input.reason ?? "" } },
         );
         if (!res.ok) return res;
+        emit("session.cancel");
         return { ok: true, data: mapSessionSummary(res.data.booking, input.expectedMode ?? "learner") };
       },
 
@@ -745,6 +753,7 @@ export function createApiServices(
           { method: "POST", body: { decision } },
         );
         if (!res.ok) return res;
+        emit("session.respondCancellation");
         return {
           ok: true,
           data: {
@@ -778,6 +787,7 @@ export function createApiServices(
           { method: "POST", body: { lat: input.position.latitude, lng: input.position.longitude } },
         );
         if (!res.ok) return res;
+        emit("attendance.checkIn");
         const uid = (await getStoredUserId()) ?? "";
         return {
           ok: true,
@@ -803,6 +813,7 @@ export function createApiServices(
           { method: "POST", body: { lat: input.position.latitude, lng: input.position.longitude } },
         );
         if (!res.ok) return res;
+        emit("attendance.checkOut");
         const uid = (await getStoredUserId()) ?? "";
         return {
           ok: true,
@@ -909,6 +920,7 @@ export function createApiServices(
           formData: buildForm,
         });
         if (!res.ok) return res;
+        emit("appeal.create");
         return {
           ok: true,
           data: {
@@ -1203,18 +1215,71 @@ export function createApiServices(
       async getReminderPlan() {
         const me = await fetchMe();
         if (!me.ok) return me;
-        return {
-          ok: true,
-          data: {
-            complete: true,
-            settings: {
-              userId: String(me.data.id),
-              version: "1",
-              reminders: { remindersEnabled: me.data.notifications_enabled },
-            },
-            reminders: [],
-          },
+        const owner = String(me.data.id);
+        const settings = {
+          userId: owner,
+          version: "1",
+          reminders: { remindersEnabled: me.data.notifications_enabled },
         };
+        if (!me.data.notifications_enabled) {
+          return { ok: true, data: { complete: true, settings, reminders: [] } };
+        }
+        const [learnerRes, tutorRes] = await Promise.all([
+          apiFetch<{ items: BackendBookingDto[]; total: number }>(baseUrl, "/bookings?role=learner&tab=upcoming"),
+          apiFetch<{ items: BackendBookingDto[]; total: number }>(baseUrl, "/bookings?role=tutor&tab=upcoming"),
+        ]);
+        if (!learnerRes.ok) return learnerRes;
+        if (!tutorRes.ok) return tutorRes;
+
+        const seen = new Set<string>();
+        const reminders: AttendanceReminder[] = [];
+        const add = (r: AttendanceReminder) => {
+          const k = `${r.mode}|${r.sessionId}|${r.kind}|${r.at}`;
+          if (seen.has(k)) return;
+          seen.add(k);
+          reminders.push(r);
+        };
+
+        for (const [mode, list] of [
+          ["learner", learnerRes.data.items],
+          ["tutor", tutorRes.data.items],
+        ] as const) {
+          for (const b of list) {
+            const s = mapSessionSummary(b, mode);
+            const self = s.attendance.find((a) => a.userId === owner);
+            if (
+              s.closedAt ||
+              s.absentMode ||
+              s.cancellation ||
+              (s.state !== "confirmed" && s.state !== "in_progress") ||
+              !self ||
+              self.checkedOutAt
+            ) {
+              continue;
+            }
+            if (!self.checkedInAt && s.checkInOpensAt) {
+              add({
+                userId: owner,
+                mode,
+                sessionId: s.id,
+                subjectName: s.subjectName,
+                kind: "check-in",
+                at: s.checkInOpensAt,
+              });
+            }
+            if (s.checkOutOpensAt) {
+              add({
+                userId: owner,
+                mode,
+                sessionId: s.id,
+                subjectName: s.subjectName,
+                kind: "check-out",
+                at: s.checkOutOpensAt,
+              });
+            }
+          }
+        }
+        return { ok: true, data: { complete: true, settings, reminders } };
       },
 
       async updateReminders(input) {
